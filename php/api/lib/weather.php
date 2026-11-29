@@ -448,6 +448,11 @@ function combine(array $remote, array $extra = []): array {
   // Pluviómetros LI-COR. La estación de la parte baja (Ducupalta, cerca del nivel de la ciudad) manda: si llueve ahí respalda
   // a los pronósticos y si está seca cuenta como observación "no llueve". La de la parte alta solo respalda si ni la parte baja
   // ni el aeropuerto dicen que está seco: si no, esa lluvia está en los cerros (avisa de lo que bajará por los ríos, no de la ciudad).
+  // El Guayabo (pedido del 29-nov-2026): cuando llueve ahí y el satélite ve nubes sobre Santa Rosa (al menos la mitad de la ciudad),
+  // esa lluvia también está cayendo en la ciudad y cuenta como pluviómetro de la ciudad. Con la ciudad despejada, solo aviso. Como mucho "moderada".
+  $satCloudy = !empty($sat['ok']) && empty($sat['clear']) && ($sat['cloudShare'] ?? 0) >= 50;
+  $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) && $satCloudy
+    ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'detail' => $x['detail'] . " · el satélite ve nubes sobre la ciudad ({$sat['cloudShare']} %): cuenta como lluvia en la ciudad"]) : $x, $stations);
   $isLow = fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja';
   $lowWet = (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['wet'])); $lowDry = !$lowWet && (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['dry']));
   $metarDry = $mOk && empty($metar['intensity']) && empty($metar['near']);
@@ -503,7 +508,8 @@ function combine(array $remote, array $extra = []): array {
   $stations = array_map(function ($x) use ($satDry) {
     if (empty($x['ok']) || ($x['zone'] ?? 'alta') !== 'baja' || empty($x['wet']) || $satDry) return $x;
     $mm = ($x['stepMin'] ?? 60) < 60 ? ($x['rain15m'] ?? 0) * 4 : ($x['lastMm'] ?? 0); // lo de los últimos 15 min, en mm/h
-    return array_merge($x, ['intensity' => $mm >= 7.6 ? 3 : ($mm >= 2.5 ? 2 : 1), 'rainNow' => r1($mm)]);
+    $v = !empty($x['viaSat']);
+    return array_merge($x, ['intensity' => min($v ? 2 : 3, $mm >= 7.6 ? 3 : ($mm >= 2.5 ? 2 : 1)), 'rainNow' => r1($v ? min($mm, 7) : $mm)]);
   }, $stations);
   $sources = array_values(array_filter(array_merge([$modelSrc, $metar], $stations, [$radar, $sat, $lightning], $extra)));
   // El equipo marcó "no llueve" en el centro: ni los pronósticos ni el aeropuerto (a unos 4 km) ni el radar encienden "lloviendo" mientras dure la marca.
