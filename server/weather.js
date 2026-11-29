@@ -482,6 +482,13 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // ni cerca, la lluvia de ese reporte viejo ya pasó: no cuenta ni como lluvia ni para respaldar a los pronósticos (modelos, OWM).
   if (metar?.ok && (metar.intensity || metar.near) && radar?.ok && !radar.intensity && !radar.near && Date.parse(radar.at) - Date.parse(metar.at) >= 30 * 60000)
     metar = { ...metar, intensity: 0, rainNow: 0, near: false, detail: `${metar.detail} · el radar, más reciente, ya no ve lluvia: no cuenta` };
+  // El aeropuerto reporta una vez por hora: su lluvia es una foto de ese momento. Pasados 30 min solo sigue contando si un
+  // pluviómetro (El Guayabo / Ducupalta) todavía ve lluvia; pasados 60 min ya no cuenta (pedido del 29-nov-2026: "nada que llueve").
+  const metarAge = metar?.at ? (Date.now() - Date.parse(metar.at)) / 60000 : 0;
+  if (metar?.ok && metar.intensity > 0 && metarAge > 30) {
+    const gaugeWet = stations.some(x => x?.ok && x.wet), old = metarAge > 60;
+    if (old || !gaugeWet) metar = { ...metar, intensity: 0, rainNow: 0, near: false, detail: `${metar.detail} · ${old ? 'reporte de hace más de 1 h' : 'ningún pluviómetro ve lluvia ahora'}: esa lluvia ya pasó, no cuenta` };
+  }
   const okM = models.filter(m => m.ok), base = okM.find(m => m.model === 'best_match') || okM.find(m => m.model === 'met_no') || okM[0];
   // Como Amaru: las señales tienen que coincidir. Un modelo solo no basta: hace falta que al menos
   // un tercio de los modelos (3 de 9) vean lluvia medible. Y si el mejor modelo dice cielo casi despejado, los modelos no cuentan.
