@@ -111,6 +111,13 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   $L['storm'] = $storm;
   if (!$first && !$storm && $soon && empty($L['soon']) && !$rainy && $can('soon')) $msgs['soon'] = ['title' => $pre . 'Se aproxima lluvia', 'body' => ($w['outlook']['text'] ?? '') ?: 'Es probable un aguacero en las próximas horas. Lleva paraguas.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   $L['soon'] = $soon;
+  // Precaución: llueve en las estaciones de los alrededores (El Guayabo, Ducupalta) aunque en la ciudad todavía no
+  $nearSt = [];
+  foreach ($w['sources'] ?? [] as $s) if (!empty($s['ok']) && !empty($s['wet']) && !empty($s['zone']) && $s['zone'] !== 'baja')
+    $nearSt[] = preg_match('/Estación (.+?) \(/u', $s['name'] ?? '', $m) ? $m[1] : ($s['name'] ?? '');
+  $n = count($nearSt);
+  if (!$first && $n && !$rainy && empty($L['near']) && $can('near')) $msgs['near'] = ['title' => $pre . 'Precaución: llueve cerca de Santa Rosa', 'body' => ($n > 1 ? 'Las estaciones ' : 'La estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.', 'tag' => 'lluvia', 'level' => 'amarilla'];
+  $L['near'] = $n > 0;
   if (!$first && $rainy && empty($L['rain']) && $can('rain')) $msgs['rain'] = ['title' => $pre . (min(3, (int)($w['intensity'] ?? 0)) ? ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte'][min(3, (int)$w['intensity'])] : 'Está lloviendo') . ' en Santa Rosa', 'body' => 'Revisa las calles inundadas y las vías alternas antes de salir.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   // Empezó a llover (ya en el bloque de arriba), la lluvia aumentó (moderada o fuerte) o paró
   $INT = ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte']; $it = min(3, (int)($w['intensity'] ?? 0)); $prevInt = $L['int'] ?? 0;
