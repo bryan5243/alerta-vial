@@ -438,6 +438,13 @@ function combine(array $remote, array $extra = []): array {
   if (!empty($metar['ok']) && (!empty($metar['intensity']) || !empty($metar['near'])) && !empty($radar['ok']) && empty($radar['intensity']) && empty($radar['near'])
       && strtotime($radar['at']) - strtotime($metar['at']) >= 1800)
     $metar = array_merge($metar, ['intensity' => 0, 'rainNow' => 0, 'near' => false, 'detail' => ($metar['detail'] ?? '') . ' · el radar, más reciente, ya no ve lluvia: no cuenta']);
+  // El aeropuerto reporta una vez por hora: su lluvia es una foto de ese momento. Pasados 30 min solo sigue contando si un
+  // pluviómetro (El Guayabo / Ducupalta) todavía ve lluvia; pasados 60 min ya no cuenta (pedido del 29-nov-2026).
+  $metarAge = !empty($metar['at']) ? (time() - strtotime($metar['at'])) / 60 : 0;
+  if (!empty($metar['ok']) && ($metar['intensity'] ?? 0) > 0 && $metarAge > 30) {
+    $gaugeWet = (bool)first_of($stations, fn($x) => !empty($x['ok']) && !empty($x['wet'])); $old = $metarAge > 60;
+    if ($old || !$gaugeWet) $metar = array_merge($metar, ['intensity' => 0, 'rainNow' => 0, 'near' => false, 'detail' => ($metar['detail'] ?? '') . ' · ' . ($old ? 'reporte de hace más de 1 h' : 'ningún pluviómetro ve lluvia ahora') . ': esa lluvia ya pasó, no cuenta']);
+  }
   $okM = array_values(array_filter($models, fn($m) => !empty($m['ok'])));
   $base = first_of($okM, fn($m) => $m['model'] === 'best_match') ?? first_of($okM, fn($m) => $m['model'] === 'met_no') ?? ($okM[0] ?? null);
   // Los modelos y wttr.in son pronósticos: el respaldo tiene que ser una observación real (radar o aeropuerto)
