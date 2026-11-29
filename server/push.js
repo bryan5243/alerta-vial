@@ -68,6 +68,10 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   // 3) Se aproxima lluvia / empezó a llover
   if (!first && !storm && soon && !L.soon && !rainy && can('soon')) await fire('soon', { title: `${pre}Se aproxima lluvia`, body: w.outlook?.text || 'Es probable un aguacero en las próximas horas. Lleva paraguas.', tag: 'lluvia', level: 'amarilla' });
   L.soon = !!soon;
+  // 3b) Precaución: llueve en las estaciones de los alrededores (El Guayabo, Ducupalta) aunque en la ciudad todavía no
+  const nearSt = (w.sources || []).filter(s => s?.ok && s.wet && s.zone && s.zone !== 'baja').map(s => (/Estación (.+?) \(/.exec(s.name || '') || [])[1] || s.name);
+  if (!first && nearSt.length && !rainy && !L.near && can('near')) await fire('near', { title: `${pre}Precaución: llueve cerca de Santa Rosa`, body: `${nearSt.length > 1 ? 'Las estaciones' : 'La estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.`, tag: 'lluvia', level: 'amarilla' });
+  L.near = nearSt.length > 0;
   // 4) Empezó a llover, la lluvia aumentó (moderada o fuerte) o paró
   const it = Math.min(3, w.intensity || 0), prevInt = L.int ?? 0;
   if (!first && rainy && !L.rain && can('rain')) await fire('rain', { title: `${pre}${it ? INT_TXT[it] : 'Está lloviendo'} en Santa Rosa`, body: 'Revisa las calles inundadas y las vías alternas antes de salir.', tag: 'lluvia', level: it >= 2 ? 'naranja' : 'amarilla' });
