@@ -5,7 +5,7 @@
 export const LICOR = { metric: 'com.onset.sensordata.rain_si', base: 'https://www.licor.cloud', ttl: 300000, wetMm: 0.5, freshMin: 90 };
 // Estaciones (tablero público + canal de lluvia). "note" se agrega al detalle.
 export const LICOR_STATIONS = [
-  { key: 'licor1', name: 'Estación El Guayabo (LI-COR) · pluviómetro', dashboard: '5e1f6cd5-0815-49b9-9d1a-a8777d544579', rain: 'f869d179-1360-4b20-9eeb-e302646514e4', note: 'estación de El Guayabo: avisa de la lluvia en los alrededores, no decide por la ciudad', zone: 'alta' },
+  { key: 'licor1', name: 'Estación El Guayabo (LI-COR) · pluviómetro', dashboard: '5e1f6cd5-0815-49b9-9d1a-a8777d544579', rain: 'f869d179-1360-4b20-9eeb-e302646514e4', note: 'estación de El Guayabo: cuenta para la ciudad cuando el satélite ve nubes sobre Santa Rosa', zone: 'alta', cityIfCloudy: true },
   { key: 'licor2', name: 'Estación Ducupalta (LI-COR) · pluviómetro', dashboard: 'ac7e885a-8b1d-4add-b38b-917a7973446a', rain: '326ce07c-c41d-45a9-ba50-0329483ace24', note: 'estación de Ducupalta: avisa de la lluvia en los alrededores, no decide por la ciudad', zone: 'alta' },
 ];
 const UA = 'Mozilla/5.0 (compatible; AlertaVial/1.0)';
@@ -62,5 +62,5 @@ export async function licorSource(st, i = 0) {
   const s = { ...c.sum }; s.ageMin = Math.max(0, Math.round((now - s.lastTo) / 60000)); s.wet = licorWet(s); s.dry = !s.wet && licorDry(s);
   // El estado de la tarjeta muestra lo que mide la estación (su "intensity" queda en 0: no decide el nivel por sí sola)
   const status = s.wet ? `Lloviendo ahora en la estación · ≈${s.stepMin < 60 ? r1(s.rain15m * 4) : s.lastMm} mm/h` : null;
-  return { ...base, ok: true, zone: st.zone || 'alta', at: new Date(s.lastTo).toISOString(), ...s, status, detail: licorDetail(s, st.note) };
+  return { ...base, ok: true, zone: st.zone || 'alta', cityIfCloudy: !!st.cityIfCloudy, at: new Date(s.lastTo).toISOString(), ...s, status, detail: licorDetail(s, st.note) };
 }

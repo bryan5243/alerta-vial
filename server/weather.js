@@ -496,6 +496,11 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // Pluviómetros LI-COR. La estación de la parte baja (Ducupalta, cerca del nivel de la ciudad) manda: si llueve ahí respalda
   // a los pronósticos y si está seca cuenta como observación "no llueve". La de la parte alta solo respalda si ni la parte baja
   // ni el aeropuerto dicen que está seco: si no, esa lluvia está en los cerros (avisa de lo que bajará por los ríos, no de la ciudad).
+  // El Guayabo (pedido del 29-nov-2026): cuando llueve ahí y el satélite ve nubes sobre Santa Rosa (al menos la mitad de la ciudad),
+  // esa lluvia también está cayendo en la ciudad y cuenta como pluviómetro de la ciudad, aunque el aeropuerto no la vea
+  // (reporta cada hora y desde la pista). Con la ciudad despejada sigue siendo solo aviso de los alrededores. Como mucho "moderada".
+  const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50);
+  stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet && satCloudy ? { ...x, zone: 'baja', viaSat: true, detail: `${x.detail} · el satélite ve nubes sobre la ciudad (${sat.cloudShare} %): cuenta como lluvia en la ciudad` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);
   const highBlocked = highWet && !lowWet && (lowDry || metarDry);
@@ -542,7 +547,7 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   if (modelSrc.intensity > 0) Object.assign(modelSrc, { intensity: 0, rainNow: 0, detail: `${modelSrc.detail} · es pronóstico: no decide si llueve ahora` });
   modelSrc.forecastOnly = true;
   // El pluviómetro que decide (El Guayabo) dice cuánto llueve AHORA: lo de los últimos 15 min, en mm/h, da la intensidad
-  stations = stations.map(x => x?.ok && x.zone === 'baja' && x.wet && !satDry ? (mm => ({ ...x, intensity: mm >= 7.6 ? 3 : mm >= 2.5 ? 2 : 1, rainNow: r1(mm) }))(x.stepMin < 60 ? (x.rain15m || 0) * 4 : x.lastMm || 0) : x);
+  stations = stations.map(x => x?.ok && x.zone === 'baja' && x.wet && !satDry ? (mm => ({ ...x, intensity: Math.min(x.viaSat ? 2 : 3, mm >= 7.6 ? 3 : mm >= 2.5 ? 2 : 1), rainNow: r1(x.viaSat ? Math.min(mm, 7) : mm) }))(x.stepMin < 60 ? (x.rain15m || 0) * 4 : x.lastMm || 0) : x);
   let sources = [modelSrc, metar, ...stations, radar, sat, lightning, ...extra].filter(Boolean);
   // El equipo marcó "no llueve" en el centro: lo ven en la calle, así que ni los pronósticos (modelos, OWM, wttr) ni el aeropuerto
   // (a unos 4 km) ni el radar (píxeles de ~1 km) encienden "lloviendo" mientras dure la marca. Los reportes ciudadanos siguen contando.
