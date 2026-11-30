@@ -2,7 +2,7 @@
 // - La página, estilos y scripts se guardan al instalar y se actualizan cada vez que hay red.
 // - Los cuadros del mapa (OpenStreetMap) que ya viste quedan guardados para verlos sin conexión.
 // - Los datos (calles, zonas, vías alternas) los guarda la propia página en el teléfono.
-const VER = 'av-shell-v137', TILES = 'av-tiles-v3', MAX_TILES = 1500;
+const VER = 'av-shell-v138', TILES = 'av-tiles-v3', MAX_TILES = 1500;
 const SHELL = ['/', '/css/app.css', '/js/app.js', '/js/common.js', '/js/gps.js', '/js/nav.js', '/js/map-provider.js', '/js/weather-fx.js', '/js/guide.js', '/js/near-streets.js', '/js/drive-gl.js',
   '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css', '/img/emovtt-logo.png', '/img/emovtt-logo-blanco.png', '/manifest.webmanifest', '/img/icons/icon-192.png'];
 
@@ -77,5 +77,7 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { const c = cs.find(x => 'focus' in x); return c ? c.focus() : self.clients.openWindow(e.notification.data?.url || '/'); }));
+  // Abre la página del aviso (el mapa, o el panel para los reportes nuevos); si ya está abierta, la trae al frente
+  const url = new URL(e.notification.data?.url || '/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { const c = cs.find(x => x.url.split(/[?#]/)[0].replace(/\/$/, '') === url.split(/[?#]/)[0].replace(/\/$/, '') && 'focus' in x); return c ? c.focus() : self.clients.openWindow(url); }));
 });

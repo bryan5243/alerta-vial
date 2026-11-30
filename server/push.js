@@ -13,25 +13,28 @@ function store() {
 export const publicKey = () => store().vapid.publicKey;
 export const subCount = () => store().subs.length;
 
-export function addSub(sub) {
+// admin = teléfono del administrador: además de las alertas recibe el aviso de cada reporte ciudadano nuevo
+export function addSub(sub, admin = false) {
   if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return false;
   const p = store();
+  admin = admin || p.subs.some(s => s.endpoint === sub.endpoint && s.admin);
   p.subs = p.subs.filter(s => s.endpoint !== sub.endpoint);
   if (p.subs.length >= 5000) p.subs.shift();
-  p.subs.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: new Date().toISOString() });
+  p.subs.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: new Date().toISOString(), ...(admin ? { admin: true } : {}) });
   save(); return true;
 }
 export function removeSub(endpoint) { const p = store(); const n = p.subs.length; p.subs = p.subs.filter(s => s.endpoint !== endpoint); if (p.subs.length !== n) save(); }
 
-export async function sendAll({ title, body, tag, level }) {
-  const p = store();
+export const adminCount = () => store().subs.filter(s => s.admin).length;
+export async function sendAll({ title, body, tag, level, url }, { adminOnly = false } = {}) {
+  const p = store(), subs = adminOnly ? p.subs.filter(s => s.admin) : p.subs;
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:alertavial@emovtt.gob.ec', p.vapid.publicKey, p.vapid.privateKey);
-  const payload = JSON.stringify({ title, body, tag: tag || 'alertavial', level: level || 'normal', url: '/' });
+  const payload = JSON.stringify({ title, body, tag: tag || 'alertavial', level: level || 'normal', url: url || '/' });
   let sent = 0, dead = [];
-  await Promise.all(p.subs.map(s => webpush.sendNotification(s, payload, { TTL: 3 * 3600, urgency: 'high' }).then(() => { sent++; })
+  await Promise.all(subs.map(s => webpush.sendNotification(s, payload, { TTL: 3 * 3600, urgency: 'high' }).then(() => { sent++; })
     .catch(e => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.endpoint); })));
   if (dead.length) { p.subs = p.subs.filter(s => !dead.includes(s.endpoint)); save(); }
-  return { sent, removed: dead.length, total: p.subs.length + dead.length };
+  return { sent, removed: dead.length, total: subs.length };
 }
 
 const LV = { normal: 0, amarilla: 1, naranja: 2, roja: 3 };

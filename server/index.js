@@ -270,6 +270,8 @@ app.post('/api/public/reports', (req, res) => {
   save();
   reportLimiter.set(ip, [...recent, Date.now()]);
   res.status(201).json(report);
+  // Aviso solo a los teléfonos del administrador (la ciudadanía no recibe los reportes de otros)
+  push.sendAll({ title: `Nuevo reporte: ${report.type === 'desborde' ? 'desborde de río' : 'calle inundada'}`, body: `${report.street || 'Ubicación marcada en el mapa'} · revísalo en el panel`, tag: 'reporte-' + report.id, level: 'amarilla', url: '/admin' }, { adminOnly: true }).catch(() => {});
 });
 // Reportes verificados se muestran en el mapa público
 app.get('/api/public/reports', (req, res) => {
@@ -320,7 +322,7 @@ app.get('/api/admin/state', auth, async (req, res) => {
   const db = load();
   const { weather, suggested, effective, risk, tide, drain, why, stepdown } = await computeStatus();
   const pts = db.points.filter(p => p.auto && (p.source === 'reporte' ? drain?.reportOn : drain?.draining) && LV[effective] < 2).length;
-  res.json({ ...db, push: undefined, pushCount: push.subCount(), config: { ...db.config, gps: gpsCfg(db), levelMessages: levelMsgs(db), features: featuresCfg(db), noCar: noCarCfg(db) }, alert: { ...db.alert, effective, suggested, why, stepdown, draining: !!(drain?.draining || (LV[effective] < 2 && drain?.reportOn)), drainUntil: drain?.until || null, drainPoints: pts }, weather: { ...weather, hourly: weather.hourly?.slice(0, 25) }, risk, tide, reports: db.reports || [], layers: db.layers || [], rivers: db.rivers || [], zones: db.zones || [] });
+  res.json({ ...db, push: undefined, pushCount: push.subCount(), pushAdmins: push.adminCount(), config: { ...db.config, gps: gpsCfg(db), levelMessages: levelMsgs(db), features: featuresCfg(db), noCar: noCarCfg(db) }, alert: { ...db.alert, effective, suggested, why, stepdown, draining: !!(drain?.draining || (LV[effective] < 2 && drain?.reportOn)), drainUntil: drain?.until || null, drainPoints: pts }, weather: { ...weather, hourly: weather.hourly?.slice(0, 25) }, risk, tide, reports: db.reports || [], layers: db.layers || [], rivers: db.rivers || [], zones: db.zones || [] });
 });
 
 // "El agua ya bajó": termina el tiempo de drenaje antes de lo previsto y apaga los puntos críticos automáticos
@@ -562,6 +564,8 @@ app.get('/api/public/forecast-days', async (req, res) => { const cfg = load().co
 // ---------- Notificaciones push ----------
 app.get('/api/public/push-key', (req, res) => res.json({ key: push.publicKey() }));
 app.post('/api/public/push-subscribe', (req, res) => push.addSub(req.body?.subscription) ? res.json({ ok: true }) : res.status(400).json({ error: 'Suscripción no válida.' }));
+// El administrador activa en su teléfono los avisos de reportes nuevos (además de las alertas)
+app.post('/api/admin/push-subscribe', auth, (req, res) => push.addSub(req.body?.subscription, true) ? res.json({ ok: true, admins: push.adminCount() }) : res.status(400).json({ error: 'Suscripción no válida.' }));
 app.post('/api/public/push-unsubscribe', (req, res) => { push.removeSub(String(req.body?.endpoint || '')); res.json({ ok: true }); });
 app.post('/api/admin/push/test', auth, async (req, res) => {
   const r = await push.sendAll({ title: 'Prueba de avisos', body: 'Si ves esto, las notificaciones funcionan en este teléfono.', tag: 'prueba' });
