@@ -158,7 +158,7 @@ function syncAutoPoints(db, effective, now = Date.now(), weather = null) {
   if (LV[effective] >= 2) { if (!a.lastHighAt || now - a.lastHighAt > 60e3) { a.lastHighAt = now; save(); } }
   const until = a.lastHighAt ? a.lastHighAt + drainMs : 0, draining = LV[effective] < 2 && until > now;
   if (LV[effective] < 2 && a.lastHighAt && until <= now && !a.drainDone) {
-    let n = 0; for (const p of db.points) if (p.auto && p.active) { p.active = false; n++; }
+    let n = 0; for (const p of db.points) if (p.auto && p.active && !p.hold) { p.active = false; n++; }
     if (n) console.log(`Pasó el tiempo de drenaje: ${n} punto(s) automáticos apagados con sus vías alternas.`);
     a.drainDone = true; save();
   }
@@ -327,7 +327,7 @@ app.post('/api/admin/drain-end', auth, async (req, res) => {
   const db = load(), { effective } = await computeStatus();
   if (LV[effective] >= 2) return res.status(400).json({ error: 'La alerta sigue en naranja o roja: los puntos críticos deben seguir activos.' });
   const a = db.alert; a.lastHighAt = null; a.lastRainAt = null; a.drainDone = true;
-  let n = 0; for (const p of db.points) if (p.auto && p.active) { p.active = false; n++; }
+  let n = 0; for (const p of db.points) if (p.auto && p.active) { p.active = false; delete p.hold; n++; }
   save(); res.json({ ok: true, turnedOff: n });
 });
 // "Volver al clima real": apaga todas las pruebas de una vez (simulación de lluvia, lluvia marcada por el equipo,
@@ -342,7 +342,7 @@ app.post('/api/admin/reset-real', auth, async (req, res) => {
   let off = 0;
   if (LV[st.effective] < 2) {
     a.lastHighAt = null; a.lastRainAt = null; a.drainDone = true;
-    for (const p of db.points) if (p.auto && p.active) { p.active = false; off++; }
+    for (const p of db.points) if (p.auto && p.active && !p.hold) { p.active = false; off++; }
     if (off) done.push(`${off} punto(s) crítico(s) encendidos`);
   }
   a.updatedAt = new Date().toISOString(); save();
@@ -429,7 +429,7 @@ app.put('/api/admin/alert', auth, (req, res) => {
 
 // CRUD genérico para points / streets / routes / recommendations
 const collections = {
-  points: { prefix: 'pt', fields: ['name', 'lat', 'lng', 'type', 'severity', 'description', 'active', 'auto', 'source'] },
+  points: { prefix: 'pt', fields: ['name', 'lat', 'lng', 'type', 'severity', 'description', 'active', 'auto', 'source', 'photo', 'hold'] },
   streets: { prefix: 'st', fields: ['name', 'coords', 'status', 'depthCm', 'note', 'active'] },
   routes: { prefix: 'rt', fields: ['name', 'coords', 'from', 'to', 'description', 'avoids', 'active', 'auto'] },
   recommendations: { prefix: 'rc', fields: ['text', 'level', 'active'] },
@@ -437,6 +437,14 @@ const collections = {
   zones: { prefix: 'zn', fields: ['name', 'coords', 'severity', 'riverId', 'note', 'depthCm', 'active'] },
   layers: { prefix: 'ly', fields: ['name', 'color', 'geojson', 'kind', 'source', 'active'] },
 };
+// Puntos: la foto solo puede ser una de las fotos de reportes guardadas en el servidor. "hold" = primera activación de un
+// reporte aceptado: queda encendido sin importar el semáforo (puede ser un desborde sin lluvia) hasta que el equipo lo apague.
+function cleanPoint(it) {
+  if ('photo' in it) { const m = /\/photos\/([\w-]+\.jpg)$/.exec(String(it.photo || '')); if (m) it.photo = `/photos/${m[1]}`; else delete it.photo; }
+  if ('hold' in it) it.hold = !!it.hold;
+  if (it.active === false) delete it.hold;
+  return it;
+}
 for (const [name, def] of Object.entries(collections)) {
   // Cambio masivo: activar/desactivar (o "auto" en puntos) todos o los ids indicados.
   app.put(`/api/admin/${name}/bulk`, auth, (req, res) => {
@@ -445,7 +453,7 @@ for (const [name, def] of Object.entries(collections)) {
     let n = 0;
     for (const it of db[name]) {
       if (Array.isArray(ids) && !ids.includes(it.id)) continue;
-      if (typeof active === 'boolean') it.active = active;
+      if (typeof active === 'boolean') { it.active = active; if (!active) delete it.hold; }
       if (name === 'points' && typeof auto === 'boolean') it.auto = auto;
       it.updatedAt = new Date().toISOString(); n++;
     }
@@ -453,7 +461,7 @@ for (const [name, def] of Object.entries(collections)) {
   });
   app.post(`/api/admin/${name}`, auth, (req, res) => {
     const db = load(); db[name] ||= [];
-    const item = pick(req.body, def.fields);
+    const item = pick(req.body, def.fields); if (name === 'points') cleanPoint(item);
     const err = validate(name, item);
     if (err) return res.status(400).json({ error: err });
     item.id = nextId(def.prefix);
@@ -467,7 +475,7 @@ for (const [name, def] of Object.entries(collections)) {
     const db = load(); db[name] ||= [];
     const i = db[name].findIndex(x => x.id === req.params.id);
     if (i < 0) return res.status(404).json({ error: 'No se encontró el elemento.' });
-    const merged = { ...db[name][i], ...pick(req.body, def.fields), updatedAt: new Date().toISOString() };
+    const merged = { ...db[name][i], ...pick(req.body, def.fields), updatedAt: new Date().toISOString() }; if (name === 'points') cleanPoint(merged);
     const err = validate(name, merged);
     if (err) return res.status(400).json({ error: err });
     db[name][i] = merged;
