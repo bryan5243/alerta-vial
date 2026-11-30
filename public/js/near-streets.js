@@ -9,22 +9,28 @@ const cache = new Map();
 // La distancia se mide a cada tramo de la calle, no solo a sus vértices: así gana la calle donde realmente está la persona.
 function nearAnalyze(elements, lat, lng) {
   const k = Math.cos(rad(lat)), P = g => [(g.lon - lng) * 111320 * k, (g.lat - lat) * 111320];
-  const seg = ([ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; return Math.hypot(ax + t * dx, ay + t * dy); };
-  const best = new Map(), names = new Map(), pos = new Map();
+  const proj = ([ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; return [ax + t * dx, ay + t * dy]; };
+  const best = new Map(), names = new Map(), pos = new Map(); let near = null; // punto más cercano sobre una calle (x, y en metros)
   for (const w of elements || []) {
     const name = w.tags?.name, g = w.geometry; if (!name || !g?.length) continue;
     const pts = g.map(x => x ? P(x) : null), ok = pts.filter(Boolean); if (!ok.length) continue;
-    let d = Math.hypot(...ok[0]); for (let i = 1; i < pts.length; i++) if (pts[i - 1] && pts[i]) d = Math.min(d, seg(pts[i - 1], pts[i]));
+    let d = Math.hypot(...ok[0]), q = ok[0];
+    for (let i = 1; i < pts.length; i++) if (pts[i - 1] && pts[i]) { const c = proj(pts[i - 1], pts[i]), cd = Math.hypot(...c); if (cd < d) { d = cd; q = c; } }
+    if (!near || d < near.d) near = { d, q };
     if (!best.has(name) || best.get(name) > d) best.set(name, d);
     (w.nodes || []).forEach((id, i) => { if (!pts[i]) return; if (!names.has(id)) names.set(id, new Set()); names.get(id).add(name); pos.set(id, pts[i]); });
   }
   let inter = null;
   for (const [id, set] of names) if (set.size >= 2) {
     const d = Math.hypot(...pos.get(id));
-    if (!inter || d < inter.dist) inter = { streets: [...set].sort((a, b) => best.get(a) - best.get(b)).slice(0, 2), dist: Math.round(d) };
+    if (!inter || d < inter.dist) inter = { streets: [...set].sort((a, b) => best.get(a) - best.get(b)).slice(0, 2), dist: Math.round(d), q: pos.get(id) };
   }
+  // Dónde queda el reporte: sobre la intersección si está a ≤ 35 m; si no, sobre la calle más cercana (≤ 60 m). Así no cae encima de una casa.
+  const ll = ([x, y]) => ({ lat: +(lat + y / 111320).toFixed(6), lng: +(lng + x / (111320 * k)).toFixed(6) });
+  const snap = inter && inter.dist <= 35 ? { ...ll(inter.q), to: 'interseccion', dist: inter.dist } : near && near.d <= 60 ? { ...ll(near.q), to: 'calle', dist: Math.round(near.d) } : null;
+  if (inter) delete inter.q;
   const streets = [...best].map(([name, dist]) => ({ name, dist: Math.round(dist) })).sort((a, b) => a.dist - b.dist).slice(0, 6);
-  return { streets, inter };
+  return { streets, inter, snap };
 }
 async function overpassStreets(lat, lng) {
   const q = `[out:json][timeout:5];way(around:250,${lat},${lng})[highway][name];out body geom;`;
@@ -69,7 +75,7 @@ export async function nearStreets(lat, lng, onQuick) {
   const [op, q] = await Promise.all([overpassStreets(lat, lng), quick]);
   const streets = op.streets.slice();
   for (const s of q.streets) if (!streets.some(x => x.name === s.name)) streets.push(s);
-  const out = { streets, inter: op.inter, sector: q.sector };
+  const out = { streets, inter: op.inter, snap: op.snap || null, sector: q.sector };
   if (streets.length || out.sector) cache.set(k, out);
   return out;
 }
