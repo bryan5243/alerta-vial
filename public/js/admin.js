@@ -379,7 +379,7 @@ function pointRow(p) {
   const lit = !p.active && p.auto && ['naranja', 'roja'].includes(db.alert.effective);
   return `<div class="item pt-row ${p.active || lit ? 'on' : 'inactive'}" data-focus-kind="points" data-focus="${p.id}"><span class="dot ${p.severity}" style="margin-top:6px"></span>
     <div style="min-width:0;flex:1"><div class="title">${esc(p.name)}</div>
-      <div class="meta">${PTYPE[p.type] || ''}${p.auto ? ' · <span class="chip amarilla">se activa con alerta naranja/roja</span>' : ''}</div>
+      <div class="meta">${PTYPE[p.type] || ''}${p.hold && p.active ? ' · <span class="chip naranja">encendido por reporte · apágalo cuando baje el agua</span>' : p.auto ? ' · <span class="chip amarilla">se activa con alerta naranja/roja</span>' : ''}</div>
       <div class="meta">${rts.length ? `${ICON.route} ${rts.length === 1 ? 'Vía alterna' : `${rts.length} vías alternas`}: ${rts.map(r => esc(r.name.replace(/ · .*$/, ''))).join(', ')}` : `<span class="pt-acts"><button class="btn soft sm" data-autoroute="${p.id}">${ICON.route} Generar automática</button><button class="btn ghost sm" data-mkroute="${p.id}">${ICON.edit} Dibujar a mano</button></span>`}</div></div>
     <label class="pt-switch" title="${p.active ? 'Inundado: activo' : 'Sin agua: inactivo'}"><input type="checkbox" data-pon="${p.id}" ${p.active ? 'checked' : ''} aria-label="Activo ${esc(p.name)}"><span class="tg"></span><small>${p.active ? 'Activo' : lit ? 'Por alerta' : 'Inactivo'}</small></label>
     <div class="acts"><button class="btn ghost" title="Editar" aria-label="Editar" data-edit="${p.id}">${ICON.edit}</button><button class="btn danger" title="Eliminar" aria-label="Eliminar" data-del="${p.id}">${ICON.trash}</button></div></div>`;
@@ -559,23 +559,23 @@ function secReports() {
   q('[data-topoint]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = db.reports.find(x => x.id === b.dataset.topoint); editing = { name: r.street, lat: r.lat, lng: r.lng, type: 'inundacion', severity: r.level === 'grave' ? 'alta' : r.level === 'moderado' ? 'media' : 'baja', description: r.description }; section = 'points'; renderShell(); });
   q('[data-link]').forEach(b => b.onclick = async ev => {
     ev.stopPropagation(); const r = db.reports.find(x => x.id === b.dataset.link), p = r && nearPoint(r); if (!p) return;
-    await api(`/api/admin/reports/${r.id}`, { method: 'PUT', body: { status: 'verificado', pointId: p.id } });
-    toast(`Reporte sumado al punto crítico "${p.name}". No se creó un punto nuevo.`, 'ok'); refresh();
+    await linkToPoint(r, p);
+    toast(`Reporte sumado al punto crítico "${p.name}" y encendido con la foto nueva. No se creó un punto nuevo.`, 'ok'); refresh();
   });
   q('[data-focus]').forEach(b => b.onclick = () => { const r = db.reports.find(x => x.id === b.dataset.focus); map?.panTo(r, 16); });
-  // Un clic: el reporte aprobado pasa a punto crítico automático (se enciende con naranja/roja) con su vía alterna
+  // Un clic: el reporte aprobado pasa a punto crítico encendido (sin vía alterna; luego se enciende solo con naranja/roja)
   q('[data-crit]').forEach(b => b.onclick = async ev => {
     ev.stopPropagation(); const r = db.reports.find(x => x.id === b.dataset.crit); if (!r) return;
     b.disabled = true; b.textContent = 'Creando punto…';
-    try { const p = await reportToPoint(r); toast('Reporte aceptado: ahora es punto crítico automático (aparece con alerta naranja o roja). Generando vía alterna…', 'ok'); await genAuto([p], b); }
+    try { await reportToPoint(r); toast('Reporte aceptado: ya es punto crítico y está encendido en el mapa (la navegación lo esquiva). Cuando lo apagues, volverá a encenderse solo con alerta naranja o roja.', 'ok'); refresh(); }
     catch (e) { toast(e.message || 'No se pudo crear el punto crítico.', 'err'); b.disabled = false; b.textContent = 'Aceptar como punto crítico'; }
   });
   if (id('crit-all')) id('crit-all').onclick = async () => {
     const b = id('crit-all'); b.disabled = true; b.textContent = 'Convirtiendo…'; const pts = [];
     // Si ya hay un punto crítico a ≤ 80 m (o se acaba de crear uno por otro reporte del mismo lugar) se suma a ese, sin repetir
     let linked = 0;
-    try { for (const r of loose) { const np = nearPoint(r); if (np) { await api(`/api/admin/reports/${r.id}`, { method: 'PUT', body: { status: 'verificado', pointId: np.id } }); r.pointId = np.id; linked++; } else pts.push(await reportToPoint(r)); }
-      toast(`${pts.length} punto(s) crítico(s) nuevo(s)${linked ? ` y ${linked} reporte(s) sumados a puntos que ya existían` : ''}.${pts.length ? ' Generando vías alternas…' : ''}`, 'ok'); if (pts.length) await genAuto(pts, b); else refresh(); }
+    try { for (const r of loose) { const np = nearPoint(r); if (np) { await linkToPoint(r, np); linked++; } else pts.push(await reportToPoint(r)); }
+      toast(`${pts.length} punto(s) crítico(s) nuevo(s) y encendidos${linked ? ` y ${linked} reporte(s) sumados a puntos que ya existían` : ''}. La navegación los esquiva.`, 'ok'); refresh(); }
     catch (e) { toast(e.message || 'No se pudo convertir todos los reportes.', 'err'); refresh(); }
   };
 }
@@ -586,11 +586,18 @@ function nearPoint(r) {
   for (const p of db.points || []) { const d = repDist(p, r); if (d < bd) { bd = d; best = p; } }
   return best;
 }
-// Un reporte aceptado pasa a ser punto crítico automático: se enciende solo con naranja/roja y deja de verse como reporte
+// Un reporte aceptado pasa a ser punto crítico (sin vía alterna: la navegación lo esquiva sola). La primera vez queda encendido
+// sin importar el semáforo (puede ser un desborde del río sin lluvia); cuando el equipo lo apaga, vuelve a encenderse solo con naranja/roja.
+// Reporte del mismo lugar que un punto que ya existe: se une a ese punto, que se enciende (primera activación) con la foto nueva
+async function linkToPoint(r, p) {
+  await api(`/api/admin/reports/${r.id}`, { method: 'PUT', body: { status: 'verificado', pointId: p.id } });
+  Object.assign(p, await api(`/api/admin/points/${p.id}`, { method: 'PUT', body: { active: true, hold: true, ...(r.photo ? { photo: r.photo } : {}) } }));
+  r.status = 'verificado'; r.pointId = p.id;
+}
 async function reportToPoint(r) {
   const sev = 'media'; // los reportes ciudadanos pasan a puntos críticos de nivel medio
   const p = await api('/api/admin/points', { method: 'POST', body: { name: r.street || `Reporte ciudadano ${new Date(r.createdAt).toLocaleDateString('es-EC')}`, lat: r.lat, lng: r.lng,
-    type: r.type === 'desborde' ? 'riesgo' : 'inundacion', severity: sev, description: [r.access && PASS[r.access.pass] ? `${PASS[r.access.pass].t} (según el reporte ciudadano).` : '', r.description].filter(Boolean).join(' ') || 'Creado a partir de un reporte ciudadano.', auto: true, active: false, source: 'reporte' } });
+    type: r.type === 'desborde' ? 'riesgo' : 'inundacion', severity: sev, description: [r.access && PASS[r.access.pass] ? `${PASS[r.access.pass].t} (según el reporte ciudadano).` : '', r.description].filter(Boolean).join(' ') || 'Creado a partir de un reporte ciudadano.', auto: true, active: true, hold: true, photo: r.photo, source: 'reporte' } });
   await api(`/api/admin/reports/${r.id}`, { method: 'PUT', body: { status: 'verificado', pointId: p.id } });
   r.status = 'verificado'; r.pointId = p.id; db.points.push(p); return p;
 }
