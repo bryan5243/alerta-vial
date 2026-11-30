@@ -16,7 +16,7 @@ const DEFAULT_FEATURES = ['streets' => true, 'routes' => true, 'rivers' => true,
 const DEFAULT_NOCAR = ['Malecón', 'peatonal', 'ciclovía', 'escalinata'];
 const LV = ['normal' => 0, 'amarilla' => 1, 'naranja' => 2, 'roja' => 3];
 const COLLECTIONS = [
-  'points' => ['pt', ['name', 'lat', 'lng', 'type', 'severity', 'description', 'active', 'auto', 'source']],
+  'points' => ['pt', ['name', 'lat', 'lng', 'type', 'severity', 'description', 'active', 'auto', 'source', 'photo', 'hold']],
   'streets' => ['st', ['name', 'coords', 'status', 'depthCm', 'note', 'active']],
   'routes' => ['rt', ['name', 'coords', 'from', 'to', 'description', 'avoids', 'active', 'auto']],
   'recommendations' => ['rc', ['text', 'level', 'active']],
@@ -167,7 +167,7 @@ function sync_auto_points(string $effective, ?array $weather = null): array {
   if (($a['lastEffective'] ?? null) !== $effective) $ch['lastEffective'] = $effective;
   if ($ch) {
     db_lock(); $d = &db(); $d['alert'] = array_merge($d['alert'], $ch);
-    if ($turnOff) foreach ($d['points'] as &$p) if (!empty($p['auto']) && !empty($p['active'])) $p['active'] = false;
+    if ($turnOff) foreach ($d['points'] as &$p) if (!empty($p['auto']) && !empty($p['active']) && empty($p['hold'])) $p['active'] = false;
     unset($p); db_save();
   }
   $repEnd = $lastHigh && $now - $lastHigh < 12 * 3600000 ? max($lastHigh, $lastRain) + REPORT_DRAIN_MS : 0;
@@ -231,7 +231,7 @@ try {
       'alert' => array_merge($db['alert'], ['effective' => $effective, 'suggested' => $st['suggested'], 'why' => $st['why'], 'stepdown' => $st['stepdown'], 'draining' => (bool)$drain['draining'], 'drainUntil' => $drain['until']]),
       'weather' => weather_out($st['weather']), 'risk' => $st['risk'], 'tide' => $st['tide'], 'flood' => $st['flood'], 'cronAt' => cache_get('cron')['at'] ?? null,
       'layers' => $on('layers', array_filter($db['layers'] ?? [], $act)), 'rivers' => $on('rivers', array_filter($db['rivers'] ?? [], $act)), 'zones' => $on('rivers', array_filter($db['zones'] ?? [], $act)),
-      'points' => $on('points', array_map(fn($p) => array_merge($p, ['active' => true]), array_filter($db['points'], $pointOn))),
+      'points' => $on('points', array_map(fn($p) => rep_out(array_merge($p, ['active' => true])), array_values(array_filter($db['points'], $pointOn)))),
       'streets' => $on('streets', array_filter($db['streets'], fn($s) => !empty($s['active']))), 'routes' => $on('routes', array_filter($db['routes'], $routeOn)),
       'recommendations' => $on('recommendations', array_filter($db['recommendations'], fn($r) => !empty($r['active'])))]);
   }
@@ -335,6 +335,14 @@ try {
   fail(404, 'Ruta no encontrada.');
 } catch (Throwable $e) { error_log('AlertaVial: ' . $e->getMessage()); fail(500, 'Ocurrió un error inesperado en el servidor.'); }
 
+// Puntos: la foto solo puede ser una de las fotos de reportes guardadas en el servidor. "hold" = primera activación de un
+// reporte aceptado: queda encendido sin importar el semáforo (puede ser un desborde sin lluvia) hasta que el equipo lo apague.
+function clean_point(array $it): array {
+  if (array_key_exists('photo', $it)) { if (preg_match('#/photos/([\w-]+\.jpg)$#', (string)($it['photo'] ?? ''), $m)) $it['photo'] = '/photos/' . $m[1]; else unset($it['photo']); }
+  if (array_key_exists('hold', $it)) $it['hold'] = !empty($it['hold']);
+  if (($it['active'] ?? null) === false) unset($it['hold']);
+  return $it;
+}
 function pick(array $obj, array $fields): array { $o = []; foreach ($fields as $f) if (array_key_exists($f, $obj)) $o[$f] = $obj[$f]; return $o; }
 function validate_item(string $name, array $it): ?string {
   $empty = fn($k) => !isset($it[$k]) || $it[$k] === '' || $it[$k] === null;
@@ -394,7 +402,7 @@ function admin_routes(string $method, array $seg): void {
   if ($r === 'drain-end' && $method === 'POST') {
     $st = compute_status(); if (LV[$st['effective']] >= 2) fail(400, 'La alerta sigue en naranja o roja: los puntos críticos deben seguir activos.');
     db_lock(); $db = &db(); $db['alert']['lastHighAt'] = null; $db['alert']['lastRainAt'] = null; $db['alert']['drainDone'] = true; $n = 0;
-    foreach ($db['points'] as &$p) if (!empty($p['auto']) && !empty($p['active'])) { $p['active'] = false; $n++; }
+    foreach ($db['points'] as &$p) if (!empty($p['auto']) && !empty($p['active'])) { $p['active'] = false; unset($p['hold']); $n++; }
     unset($p); db_save(); out(['ok' => true, 'turnedOff' => $n]);
   }
   // "Volver al clima real": apaga todas las pruebas de una vez y publica lo que dice el clima real
@@ -408,7 +416,7 @@ function admin_routes(string $method, array $seg): void {
     db_lock(); $db = &db();
     if (LV[$st['effective']] < 2) {
       $db['alert']['lastHighAt'] = null; $db['alert']['lastRainAt'] = null; $db['alert']['drainDone'] = true;
-      foreach ($db['points'] as &$p) if (!empty($p['auto']) && !empty($p['active'])) { $p['active'] = false; $off++; }
+      foreach ($db['points'] as &$p) if (!empty($p['auto']) && !empty($p['active']) && empty($p['hold'])) { $p['active'] = false; $off++; }
       unset($p); if ($off) $done[] = "$off punto(s) crítico(s) encendidos";
     }
     $db['alert']['updatedAt'] = now_iso(); db_save();
@@ -478,7 +486,7 @@ function admin_routes(string $method, array $seg): void {
       db_lock(); $db = &db(); $db[$name] ??= []; $n = 0;
       foreach ($db[$name] as &$it) {
         if (is_array($b['ids'] ?? null) && !in_array($it['id'], $b['ids'], true)) continue;
-        if (is_bool($b['active'] ?? null)) $it['active'] = $b['active'];
+        if (is_bool($b['active'] ?? null)) { $it['active'] = $b['active']; if (!$b['active']) unset($it['hold']); }
         if ($name === 'points' && is_bool($b['auto'] ?? null)) $it['auto'] = $b['auto'];
         $it['updatedAt'] = now_iso(); $n++;
       }
@@ -486,14 +494,14 @@ function admin_routes(string $method, array $seg): void {
     }
     if (count($seg) === 1 && $method === 'POST') {
       db_lock(); $db = &db(); $db[$name] ??= [];
-      $it = pick($b, $fields); $err = validate_item($name, $it); if ($err) fail(400, $err);
+      $it = pick($b, $fields); if ($name === 'points') $it = clean_point($it); $err = validate_item($name, $it); if ($err) fail(400, $err);
       $it['id'] = next_id($prefix); $it['active'] = ($it['active'] ?? true) !== false; $it['createdAt'] = now_iso();
       $db[$name][] = $it; db_save(); out($it, 201);
     }
     if (count($seg) === 2 && $method === 'PUT') {
       db_lock(); $db = &db(); $db[$name] ??= [];
       foreach ($db[$name] as $i => $x) if ($x['id'] === $seg[1]) {
-        $merged = array_merge($x, pick($b, $fields), ['updatedAt' => now_iso()]);
+        $merged = array_merge($x, pick($b, $fields), ['updatedAt' => now_iso()]); if ($name === 'points') $merged = clean_point($merged);
         $err = validate_item($name, $merged); if ($err) fail(400, $err);
         $db[$name][$i] = $merged; db_save(); out($merged);
       }
