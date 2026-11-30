@@ -706,6 +706,12 @@ async function suggestStreets(pos) {
     paint([...inter, ...st, ...local], r.sector, loading);
     const inp = $('#r-street'), auto = (x && x.dist <= 60 ? cross : '') || st[0] || local[0] || '';
     if (!inp.value.trim() || inp.dataset.auto === '1') { inp.value = [auto, r.sector && `Sector ${r.sector}`].filter(Boolean).join(' · '); inp.dataset.auto = inp.value ? '1' : ''; }
+    // El punto se pega a la intersección o a la calle más cercana: así el reporte no queda encima de una casa
+    if (!loading && r.snap && pickPos && (r.snap.lat !== pickPos.lat || r.snap.lng !== pickPos.lng)) {
+      pickPos = { lat: r.snap.lat, lng: r.snap.lng };
+      if (pickMarker) pickMarker.remove(); pickMarker = map.addMarker({ ...pickPos, cls: 'report', icon: 'report' });
+      $('#r-coords').innerHTML = `${ICON.pin}<span>Ubicado sobre ${r.snap.to === 'interseccion' ? 'la intersección' : 'la calle'} más cercana</span>`;
+    }
     if (inp.value) $('#r-place').innerHTML = `${ICON.pin}<b>${esc(inp.value)}</b>`;
     else if (!loading) showStreetEdit(true); // no se encontró la calle: se pide escribirla
   };
