@@ -457,8 +457,11 @@ function combine(array $remote, array $extra = []): array {
   // ni el aeropuerto dicen que está seco: si no, esa lluvia está en los cerros (avisa de lo que bajará por los ríos, no de la ciudad).
   // El Guayabo (pedido del 29-nov-2026): cuando llueve ahí y el satélite ve nubes sobre Santa Rosa (al menos la mitad de la ciudad),
   // esa lluvia también está cayendo en la ciudad y cuenta como pluviómetro de la ciudad. Con la ciudad despejada, solo aviso. Como mucho "moderada".
-  $satCloudy = !empty($sat['ok']) && empty($sat['clear']) && ($sat['cloudShare'] ?? 0) >= 50;
-  $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) && $satCloudy
+  // Turnos (pedido del 30-nov-2026): mientras el aeropuerto opera (reporte de hace 75 min o menos) decide el aeropuerto;
+  // cuando se apaga (de noche), pasa a decidir El Guayabo con el satélite.
+  $satCloudy = !empty($sat['ok']) && empty($sat['clear']) && ($sat['cloudShare'] ?? 0) >= 50; $airportOn = !empty($metar['ok']) && $metarAge <= 75;
+  if ($airportOn) $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) ? array_merge($x, ['detail' => $x['detail'] . ' · el aeropuerto está operando: él decide por la ciudad']) : $x, $stations);
+  $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) && $satCloudy && !$airportOn
     ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'detail' => $x['detail'] . " · el satélite ve nubes sobre la ciudad ({$sat['cloudShare']} %): cuenta como lluvia en la ciudad"]) : $x, $stations);
   $isLow = fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja';
   $lowWet = (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['wet'])); $lowDry = !$lowWet && (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['dry']));
