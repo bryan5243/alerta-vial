@@ -655,11 +655,26 @@ function openReport() {
   if (isAppNav()) setSheet(false);
   $('#sheet-bg').classList.add('open');
 }
-function locationChosen(pos) {
-  pickPos = pos;
+// El reporte va sobre la calle, no encima de una casa: OSRM (la misma red de calles de la navegación, incluye calles sin nombre)
+// da el punto más cercano de la calzada; si OpenStreetMap encuentra una intersección a ≤ 35 m, se pone en el cruce.
+let snapSeq = 0, snapKind = null;
+function setPick(pos, kind) {
+  pickPos = pos; snapKind = kind;
   if (pickMarker) pickMarker.remove(); pickMarker = map.addMarker({ ...pos, cls: 'report', icon: 'report' });
-  $('#r-coords').innerHTML = `${ICON.pin}<span>Ubicación marcada</span>`;
-  $('#sheet-bg').classList.add('open'); repStep(1); suggestStreets(pos); checkKnown(pos);
+  $('#r-coords').innerHTML = `${ICON.pin}<span>${kind === 'interseccion' ? 'Ubicado en la intersección más cercana' : kind ? 'Ubicado sobre la calle más cercana' : 'Ubicación marcada'}</span>`;
+}
+async function snapToRoad(pos) {
+  const my = ++snapSeq;
+  try {
+    const j = await (await fetch(`https://router.project-osrm.org/nearest/v1/driving/${pos.lng},${pos.lat}?number=1`, { signal: AbortSignal.timeout(6000) })).json();
+    const w = j?.waypoints?.[0];
+    if (my !== snapSeq || !w?.location || !(w.distance <= 80) || snapKind === 'interseccion') return;
+    setPick({ lat: +w.location[1].toFixed(6), lng: +w.location[0].toFixed(6) }, 'calle');
+  } catch {}
+}
+function locationChosen(pos) {
+  setPick(pos, null);
+  $('#sheet-bg').classList.add('open'); repStep(1); suggestStreets(pos); checkKnown(pos); snapToRoad(pos);
 }
 // ¿Ya está registrado? Si hay un punto crítico o reportes recientes a menos de 80 m se avisa, para no crear puntos repetidos:
 // el reporte igual se puede enviar (confirma cómo está ahora) y el equipo lo suma al punto existente.
@@ -707,11 +722,8 @@ async function suggestStreets(pos) {
     const inp = $('#r-street'), auto = (x && x.dist <= 60 ? cross : '') || st[0] || local[0] || '';
     if (!inp.value.trim() || inp.dataset.auto === '1') { inp.value = [auto, r.sector && `Sector ${r.sector}`].filter(Boolean).join(' · '); inp.dataset.auto = inp.value ? '1' : ''; }
     // El punto se pega a la intersección o a la calle más cercana: así el reporte no queda encima de una casa
-    if (!loading && r.snap && pickPos && (r.snap.lat !== pickPos.lat || r.snap.lng !== pickPos.lng)) {
-      pickPos = { lat: r.snap.lat, lng: r.snap.lng };
-      if (pickMarker) pickMarker.remove(); pickMarker = map.addMarker({ ...pickPos, cls: 'report', icon: 'report' });
-      $('#r-coords').innerHTML = `${ICON.pin}<span>Ubicado sobre ${r.snap.to === 'interseccion' ? 'la intersección' : 'la calle'} más cercana</span>`;
-    }
+    // (la intersección manda; la calle de OpenStreetMap solo si OSRM no respondió)
+    if (!loading && r.snap && pickPos && (r.snap.to === 'interseccion' || !snapKind)) setPick({ lat: r.snap.lat, lng: r.snap.lng }, r.snap.to);
     if (inp.value) $('#r-place').innerHTML = `${ICON.pin}<b>${esc(inp.value)}</b>`;
     else if (!loading) showStreetEdit(true); // no se encontró la calle: se pide escribirla
   };
