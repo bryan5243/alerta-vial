@@ -52,6 +52,11 @@ function max_level(string $a, string $b): string { return LV[$a] >= LV[$b] ? $a 
 function photos_dir(): string { return data_dir() . '/photos'; }
 // En la base se guarda "/photos/x.jpg" (igual que Node); al entregarlo se antepone la subcarpeta si la app no está en la raíz
 function base_path(): string { $b = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/'); return $b === '.' ? '' : $b; }
+// Foto del reporte más reciente unido a un punto (para puntos creados antes de guardar la foto)
+function point_photo(array $db, string $id): ?string {
+  $best = null; foreach ($db['reports'] ?? [] as $r) if (($r['pointId'] ?? '') === $id && !empty($r['photo']) && (!$best || strcmp($r['createdAt'] ?? '', $best['createdAt'] ?? '') > 0)) $best = $r;
+  return $best['photo'] ?? null;
+}
 function rep_out(array $r): array { if (!empty($r['photo']) && $r['photo'][0] === '/') $r['photo'] = base_path() . $r['photo']; return $r; }
 // Transitabilidad que indica quien reporta: estado del paso y qué vehículos pueden pasar
 const REP_PASS = ['cerrada', 'altos', 'lento', 'normal']; const REP_CAN = ['moto', 'auto', 'camioneta', 'pesado']; const REP_NEAR_M = 80;
@@ -231,7 +236,7 @@ try {
       'alert' => array_merge($db['alert'], ['effective' => $effective, 'suggested' => $st['suggested'], 'why' => $st['why'], 'stepdown' => $st['stepdown'], 'draining' => (bool)$drain['draining'], 'drainUntil' => $drain['until']]),
       'weather' => weather_out($st['weather']), 'risk' => $st['risk'], 'tide' => $st['tide'], 'flood' => $st['flood'], 'cronAt' => cache_get('cron')['at'] ?? null,
       'layers' => $on('layers', array_filter($db['layers'] ?? [], $act)), 'rivers' => $on('rivers', array_filter($db['rivers'] ?? [], $act)), 'zones' => $on('rivers', array_filter($db['zones'] ?? [], $act)),
-      'points' => $on('points', array_map(fn($p) => rep_out(array_merge($p, ['active' => true])), array_values(array_filter($db['points'], $pointOn)))),
+      'points' => $on('points', array_map(fn($p) => rep_out(array_merge($p, ['active' => true, 'photo' => ($p['photo'] ?? null) ?: point_photo($db, $p['id'])])), array_values(array_filter($db['points'], $pointOn)))),
       'streets' => $on('streets', array_filter($db['streets'], fn($s) => !empty($s['active']))), 'routes' => $on('routes', array_filter($db['routes'], $routeOn)),
       'recommendations' => $on('recommendations', array_filter($db['recommendations'], fn($r) => !empty($r['active'])))]);
   }
