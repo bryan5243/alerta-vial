@@ -30,12 +30,15 @@ function push_store(): array {
 }
 function push_public_key(): string { return push_store()['vapid']['publicKey']; }
 function push_count(): int { return count(push_store()['subs']); }
-function push_add_sub($sub): bool {
+// $admin = teléfono del administrador: además de las alertas recibe el aviso de cada reporte ciudadano nuevo
+function push_admin_count(): int { return count(array_filter(push_store()['subs'], fn($s) => !empty($s['admin']))); }
+function push_add_sub($sub, bool $admin = false): bool {
   if (!is_array($sub) || !is_string($sub['endpoint'] ?? null) || !preg_match('#^https://#', $sub['endpoint']) || empty($sub['keys']['p256dh']) || empty($sub['keys']['auth'])) return false;
   push_store(); db_lock(); $db = &db(); $subs = $db['push']['subs'] ?? [];
+  foreach ($subs as $s) if ($s['endpoint'] === $sub['endpoint'] && !empty($s['admin'])) $admin = true;
   $subs = array_values(array_filter($subs, fn($s) => $s['endpoint'] !== $sub['endpoint']));
   if (count($subs) >= 5000) array_shift($subs);
-  $subs[] = ['endpoint' => $sub['endpoint'], 'keys' => ['p256dh' => (string)$sub['keys']['p256dh'], 'auth' => (string)$sub['keys']['auth']], 'at' => gmdate('c')];
+  $subs[] = ['endpoint' => $sub['endpoint'], 'keys' => ['p256dh' => (string)$sub['keys']['p256dh'], 'auth' => (string)$sub['keys']['auth']], 'at' => gmdate('c')] + ($admin ? ['admin' => true] : []);
   $db['push']['subs'] = $subs; db_save(); return true;
 }
 function push_remove_sub(string $endpoint): void {
@@ -65,11 +68,11 @@ function push_encrypt(string $payload, string $p256dh, string $auth): string {
   $ct = openssl_encrypt($payload . "\x02", 'aes-128-gcm', $cek, OPENSSL_RAW_DATA, $nonce, $tag);
   return $salt . pack('N', 4096) . chr(65) . $asPub . $ct . $tag;
 }
-function push_send_all(array $msg): array {
-  $p = push_store();
-  $payload = json_encode(['title' => $msg['title'], 'body' => $msg['body'], 'tag' => $msg['tag'] ?? 'alertavial', 'level' => $msg['level'] ?? 'normal', 'url' => '/'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-  $sent = 0; $dead = []; $total = count($p['subs']);
-  foreach (array_chunk($p['subs'], 50) as $chunk) {
+function push_send_all(array $msg, bool $adminOnly = false): array {
+  $p = push_store(); $subs = $adminOnly ? array_values(array_filter($p['subs'], fn($s) => !empty($s['admin']))) : $p['subs'];
+  $payload = json_encode(['title' => $msg['title'], 'body' => $msg['body'], 'tag' => $msg['tag'] ?? 'alertavial', 'level' => $msg['level'] ?? 'normal', 'url' => $msg['url'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+  $sent = 0; $dead = []; $total = count($subs);
+  foreach (array_chunk($subs, 50) as $chunk) {
     $reqs = [];
     foreach ($chunk as $i => $s) {
       try {

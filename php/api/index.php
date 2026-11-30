@@ -262,6 +262,9 @@ try {
     @mkdir(photos_dir(), 0775, true);
     if (file_put_contents(photos_dir() . '/' . $r['id'] . '.jpg', $photo) === false) fail(500, 'No se pudo guardar la fotografía. Intenta otra vez.');
     $db['reports'][] = $r; db_save(); cache_put('rl_' . md5($ip), ['t' => array_merge($recent, [now_ms()])]);
+    // Aviso solo a los teléfonos del administrador (después de responder, para no demorar al ciudadano)
+    $msg = ['title' => 'Nuevo reporte: ' . ($r['type'] === 'desborde' ? 'desborde de río' : 'calle inundada'), 'body' => (($r['street'] ?? '') ?: 'Ubicación marcada en el mapa') . ' · revísalo en el panel', 'tag' => 'reporte-' . $r['id'], 'level' => 'amarilla', 'url' => base_path() . '/admin'];
+    register_shutdown_function(function () use ($msg) { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); try { push_send_all($msg, true); } catch (Throwable $e) { error_log('AlertaVial aviso de reporte: ' . $e->getMessage()); } });
     out(rep_out($r), 201);
   }
   if ($route === 'public/reports' && $method === 'GET') {
@@ -372,7 +375,7 @@ function admin_routes(string $method, array $seg): void {
     $st = compute_status(); $db = db_load(); $drain = $st['drain']; $eff = $st['effective'];
     unset($db['push']);
     $dpts = LV[$eff] < 2 ? count(array_filter($db['points'], fn($p) => !empty($p['auto']) && (($p['source'] ?? '') === 'reporte' ? $drain['reportOn'] : $drain['draining']))) : 0;
-    out(array_merge($db, ['pushCount' => push_count(), 'cronAt' => cache_get('cron')['at'] ?? null, 'cronKey' => cron_key(), 'config' => array_merge($db['config'], ['gps' => gps_cfg($db), 'levelMessages' => level_msgs($db), 'features' => features_cfg($db), 'noCar' => nocar_cfg($db)]),
+    out(array_merge($db, ['pushCount' => push_count(), 'pushAdmins' => push_admin_count(), 'cronAt' => cache_get('cron')['at'] ?? null, 'cronKey' => cron_key(), 'config' => array_merge($db['config'], ['gps' => gps_cfg($db), 'levelMessages' => level_msgs($db), 'features' => features_cfg($db), 'noCar' => nocar_cfg($db)]),
       'alert' => array_merge($db['alert'], ['effective' => $eff, 'suggested' => $st['suggested'], 'why' => $st['why'], 'stepdown' => $st['stepdown'], 'draining' => $drain['draining'] || (LV[$eff] < 2 && $drain['reportOn']), 'drainUntil' => $drain['until'], 'drainPoints' => $dpts]), 'weather' => weather_out($st['weather']), 'risk' => $st['risk'], 'tide' => $st['tide'],
       'reports' => array_map('rep_out', $db['reports'] ?? []), 'layers' => $db['layers'] ?? [], 'rivers' => $db['rivers'] ?? [], 'zones' => $db['zones'] ?? []]));
   }
@@ -429,6 +432,7 @@ function admin_routes(string $method, array $seg): void {
   }
   // "Actualizar mapa": sube un número de versión; los teléfonos lo notan y renuevan sus archivos y cuadros guardados.
   if ($r === 'map-refresh' && $method === 'POST') { db_lock(); $db = &db(); $db['config']['mapVersion'] = now_ms(); db_save(); out(['ok' => true, 'mapVersion' => $db['config']['mapVersion']]); }
+  if ($r === 'push-subscribe' && $method === 'POST') { if (push_add_sub($b['subscription'] ?? null, true)) out(['ok' => true, 'admins' => push_admin_count()]); fail(400, 'Suscripción no válida.'); }
   if ($r === 'push/test' && $method === 'POST') out(push_send_all(['title' => 'Prueba de avisos', 'body' => 'Si ves esto, las notificaciones funcionan en este teléfono.', 'tag' => 'prueba']));
   if ($r === 'backup' && $method === 'GET') {
     $db = db_load(); header('Content-Type: application/json'); header('Content-Disposition: attachment; filename="alertavial-respaldo-' . gmdate('Y-m-d-H-i') . '.json"');
