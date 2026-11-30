@@ -506,10 +506,10 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // El Guayabo (pedido del 29-nov-2026): cuando llueve ahí y el satélite ve nubes sobre Santa Rosa (al menos la mitad de la ciudad),
   // esa lluvia también está cayendo en la ciudad y cuenta como pluviómetro de la ciudad, aunque el aeropuerto no la vea
   // (reporta cada hora y desde la pista). Con la ciudad despejada sigue siendo solo aviso de los alrededores. Como mucho "moderada".
-  // Turnos (pedido del 30-nov-2026): mientras el aeropuerto opera (reporte de hace 75 min o menos) decide el aeropuerto;
-  // cuando se apaga (de noche), pasa a decidir El Guayabo con el satélite.
-  const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 75);
-  if (airportOn) stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet ? { ...x, detail: `${x.detail} · el aeropuerto está operando: él decide por la ciudad` } : x);
+  // Turnos (pedido del 30-nov-2026): mientras el aeropuerto tenga un reporte de la última hora decide el aeropuerto; si se apaga
+  // (de noche) o deja de enviar reportes por más de 1 h, pasa a decidir El Guayabo con el satélite.
+  const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 60);
+  if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h: ahora decide El Guayabo` };
   stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet && satCloudy && !airportOn ? { ...x, zone: 'baja', viaSat: true, detail: `${x.detail} · el satélite ve nubes sobre la ciudad (${sat.cloudShare} %): cuenta como lluvia en la ciudad` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);

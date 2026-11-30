@@ -194,7 +194,8 @@ app.get('/api/public/state', async (req, res) => {
     layers: on('layers', (db.layers || []).filter(l => l.active !== false)),
     rivers: on('rivers', (db.rivers || []).filter(r => r.active !== false)),
     zones: on('rivers', (db.zones || []).filter(z => z.active !== false)),
-    points: on('points', db.points.filter(pointOn).map(p => ({ ...p, active: true }))),
+    // Foto del punto: la suya, o la del reporte más reciente unido a él (puntos creados antes de guardar la foto)
+    points: on('points', db.points.filter(pointOn).map(p => ({ ...p, active: true, photo: p.photo || (db.reports || []).filter(r => r.pointId === p.id && r.photo).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0]?.photo }))),
     streets: on('streets', db.streets.filter(s => s.active)),
     routes: on('routes', db.routes.filter(routeOn)),
     recommendations: on('recommendations', db.recommendations.filter(r => r.active)),
