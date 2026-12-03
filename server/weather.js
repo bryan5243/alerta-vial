@@ -196,11 +196,11 @@ export function metarAir(body) {
   const w = /\b(?:\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?(KT|MPS)\b/.exec(body);
   if (w) out.wind = Math.round(+w[1] * (w[2] === 'KT' ? 1.852 : 3.6));
   // Nubes que ve el aeropuerto: FEW 1–2/8, SCT 3–4/8, BKN 5–7/8, OVC 8/8 (VV = cielo tapado por niebla). CAVOK/NSC/SKC = sin nubes.
-  const OK = { FEW: 20, SCT: 45, BKN: 75, OVC: 100, VV: 100 };
+  const OK = { FEW: 15, SCT: 35, BKN: 75, OVC: 100, VV: 100 };
   for (const g of body.split(/\s+/)) {
     const c = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)/.exec(g);
     // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
-    if (c) out.cloud = Math.max(out.cloud ?? 0, c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 100 ? Math.min(OK[c[1]], 45) : OK[c[1]]);
+    if (c) out.cloud = Math.max(out.cloud ?? 0, c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 100 ? Math.min(OK[c[1]], 30) : OK[c[1]]);
     else if (/^(CAVOK|NSC|SKC|CLR|NCD)$/.test(g)) out.cloud = out.cloud ?? 0;
   }
   return out;
@@ -846,7 +846,7 @@ const satCloud = sat => (sat?.ok && sat.cloudShare != null ? (sat.storm ? sat.cl
 function cloudFrom(metar, sat) { return metarCloud(metar) != null ? 'aeropuerto' : satCloud(sat) != null && satCloud(sat) >= 40 ? 'satélite' : null; }
 function cloudNow(base, owm, metar, sat, intensity) {
   const m = metarCloud(metar), st = satCloud(sat), rain = intensity ? 95 : 0;
-  if (m != null) return Math.max(m, st ?? 0, rain);
+  if (m != null) return Math.max(m, sat?.ok && sat.storm ? st ?? 0 : 0, rain); // el aeropuerto ve el cielo desde abajo: manda él
   if (st != null && st >= 40) return Math.max(st, rain);
   return Math.max(base?.cloudCover ?? 0, owm?.cloudCover ?? 0, rain);
 }
