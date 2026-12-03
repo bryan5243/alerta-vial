@@ -199,7 +199,8 @@ export function metarAir(body) {
   const OK = { FEW: 20, SCT: 45, BKN: 75, OVC: 100, VV: 100 };
   for (const g of body.split(/\s+/)) {
     const c = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)/.exec(g);
-    if (c) out.cloud = Math.max(out.cloud ?? 0, OK[c[1]]);
+    // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
+    if (c) out.cloud = Math.max(out.cloud ?? 0, c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 100 ? Math.min(OK[c[1]], 45) : OK[c[1]]);
     else if (/^(CAVOK|NSC|SKC|CLR|NCD)$/.test(g)) out.cloud = out.cloud ?? 0;
   }
   return out;
@@ -836,13 +837,17 @@ export const uvLevel = v => { const u = UV.find(([min]) => (v ?? 0) >= min); ret
 // Estado del cielo para el mapa y el panel: soleado, parcial, nublado, lluvia o noche
 // Nubosidad del momento: manda lo que ven el aeropuerto (nubes del reporte) y el satélite (nubes medias y altas sobre la ciudad).
 // Los modelos solo se usan si no hay ninguna observación. (Antes los modelos decían "soleado" con la ciudad nublada.)
-const metarCloud = metar => (metar?.ok && metar.cloud != null ? metar.cloud : null);
-const satCloud = sat => (sat?.ok && sat.cloudShare != null ? sat.cloudShare : null);
+// El reporte del aeropuerto es de cada hora: sus nubes cuentan hasta 90 min. El satélite solo ve la cima de las nubes
+// (no sabe si son finas, como los cirros que dejan pasar el sol): por sí solo dice como mucho "parcial", nunca "nublado".
+const SAT_CLOUD_MAX = 60;
+const metarCloud = metar => (metar?.ok && metar.cloud != null && !(metar.at && Date.now() - Date.parse(metar.at) > 90 * 60000) ? metar.cloud : null);
+// Con nubes de tormenta sobre la ciudad (cimas muy altas y gruesas) el satélite sí puede decir "nublado"
+const satCloud = sat => (sat?.ok && sat.cloudShare != null ? (sat.storm ? sat.cloudShare : Math.min(sat.cloudShare, SAT_CLOUD_MAX)) : null);
 function cloudFrom(metar, sat) { return metarCloud(metar) != null ? 'aeropuerto' : satCloud(sat) != null && satCloud(sat) >= 40 ? 'satélite' : null; }
 function cloudNow(base, owm, metar, sat, intensity) {
   const m = metarCloud(metar), st = satCloud(sat), rain = intensity ? 95 : 0;
   if (m != null) return Math.max(m, st ?? 0, rain);
-  if (st != null && st >= 40) return Math.max(st, base?.cloudCover ?? 0, rain);
+  if (st != null && st >= 40) return Math.max(st, rain);
   return Math.max(base?.cloudCover ?? 0, owm?.cloudCover ?? 0, rain);
 }
 function sunInfo(s, cloud, intensity, observed = false) {
