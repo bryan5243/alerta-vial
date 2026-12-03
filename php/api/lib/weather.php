@@ -171,7 +171,8 @@ function metar_air(string $body): array {
   // Nubes que ve el aeropuerto: FEW 1–2/8, SCT 3–4/8, BKN 5–7/8, OVC 8/8 (VV = cielo tapado por niebla). CAVOK/NSC/SKC = sin nubes.
   $OK = ['FEW' => 20, 'SCT' => 45, 'BKN' => 75, 'OVC' => 100, 'VV' => 100];
   foreach (preg_split('/\s+/', $body) as $g) {
-    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $OK[$c[1]]);
+    // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
+    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 100 ? min($OK[$c[1]], 45) : $OK[$c[1]]);
     elseif (preg_match('/^(CAVOK|NSC|SKC|CLR|NCD)$/', $g)) $out['cloud'] = $out['cloud'] ?? 0;
   }
   return $out;
@@ -758,13 +759,17 @@ function uv_level($v): array {
 }
 // Nubosidad del momento: manda lo que ven el aeropuerto (nubes del reporte) y el satélite (nubes medias y altas sobre la ciudad).
 // Los modelos solo se usan si no hay ninguna observación. (Antes los modelos decían "soleado" con la ciudad nublada.)
-function metar_cloud($metar) { return !empty($metar['ok']) && ($metar['cloud'] ?? null) !== null ? $metar['cloud'] : null; }
-function sat_cloud($sat) { return !empty($sat['ok']) && ($sat['cloudShare'] ?? null) !== null ? $sat['cloudShare'] : null; }
+// El reporte del aeropuerto es de cada hora: sus nubes cuentan hasta 90 min. El satélite solo ve la cima de las nubes
+// (no sabe si son finas, como los cirros que dejan pasar el sol): por sí solo dice como mucho "parcial", nunca "nublado".
+const SAT_CLOUD_MAX = 60;
+function metar_cloud($metar) { if (empty($metar['ok']) || ($metar['cloud'] ?? null) === null) return null; $t = !empty($metar['at']) ? strtotime($metar['at']) : false; return $t && time() - $t > 5400 ? null : $metar['cloud']; }
+// Con nubes de tormenta sobre la ciudad (cimas muy altas y gruesas) el satélite sí puede decir "nublado"
+function sat_cloud($sat) { return !empty($sat['ok']) && ($sat['cloudShare'] ?? null) !== null ? (!empty($sat['storm']) ? $sat['cloudShare'] : min($sat['cloudShare'], SAT_CLOUD_MAX)) : null; }
 function cloud_from($metar, $sat) { return metar_cloud($metar) !== null ? 'aeropuerto' : (sat_cloud($sat) !== null && sat_cloud($sat) >= 40 ? 'satélite' : null); }
 function cloud_now($base, $owm, $metar, $sat, $intensity) {
   $m = metar_cloud($metar); $st = sat_cloud($sat); $rain = $intensity ? 95 : 0;
   if ($m !== null) return max($m, $st ?? 0, $rain);
-  if ($st !== null && $st >= 40) return max($st, $base['cloudCover'] ?? 0, $rain);
+  if ($st !== null && $st >= 40) return max($st, $rain);
   return max($base['cloudCover'] ?? 0, $owm['cloudCover'] ?? 0, $rain);
 }
 function sun_info($s, $cloud, $intensity, bool $observed = false) {
