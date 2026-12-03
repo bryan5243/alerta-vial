@@ -169,10 +169,10 @@ function metar_air(string $body): array {
   }
   if (preg_match('/\b(?:\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?(KT|MPS)\b/', $body, $w)) $out['wind'] = (int)round((int)$w[1] * ($w[2] === 'KT' ? 1.852 : 3.6));
   // Nubes que ve el aeropuerto: FEW 1–2/8, SCT 3–4/8, BKN 5–7/8, OVC 8/8 (VV = cielo tapado por niebla). CAVOK/NSC/SKC = sin nubes.
-  $OK = ['FEW' => 20, 'SCT' => 45, 'BKN' => 75, 'OVC' => 100, 'VV' => 100];
+  $OK = ['FEW' => 15, 'SCT' => 35, 'BKN' => 75, 'OVC' => 100, 'VV' => 100];
   foreach (preg_split('/\s+/', $body) as $g) {
     // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
-    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 100 ? min($OK[$c[1]], 45) : $OK[$c[1]]);
+    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 100 ? min($OK[$c[1]], 30) : $OK[$c[1]]);
     elseif (preg_match('/^(CAVOK|NSC|SKC|CLR|NCD)$/', $g)) $out['cloud'] = $out['cloud'] ?? 0;
   }
   return $out;
@@ -768,7 +768,7 @@ function sat_cloud($sat) { return !empty($sat['ok']) && ($sat['cloudShare'] ?? n
 function cloud_from($metar, $sat) { return metar_cloud($metar) !== null ? 'aeropuerto' : (sat_cloud($sat) !== null && sat_cloud($sat) >= 40 ? 'satélite' : null); }
 function cloud_now($base, $owm, $metar, $sat, $intensity) {
   $m = metar_cloud($metar); $st = sat_cloud($sat); $rain = $intensity ? 95 : 0;
-  if ($m !== null) return max($m, $st ?? 0, $rain);
+  if ($m !== null) return max($m, !empty($sat['ok']) && !empty($sat['storm']) ? ($st ?? 0) : 0, $rain); // el aeropuerto ve el cielo desde abajo: manda él
   if ($st !== null && $st >= 40) return max($st, $rain);
   return max($base['cloudCover'] ?? 0, $owm['cloudCover'] ?? 0, $rain);
 }
