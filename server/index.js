@@ -566,6 +566,14 @@ app.get('/api/public/push-key', (req, res) => res.json({ key: push.publicKey() }
 app.post('/api/public/push-subscribe', (req, res) => push.addSub(req.body?.subscription) ? res.json({ ok: true }) : res.status(400).json({ error: 'Suscripción no válida.' }));
 // El administrador activa en su teléfono los avisos de reportes nuevos (además de las alertas)
 app.post('/api/admin/push-subscribe', auth, (req, res) => push.addSub(req.body?.subscription, true) ? res.json({ ok: true, admins: push.adminCount() }) : res.status(400).json({ error: 'Suscripción no válida.' }));
+// Respuesta del administrador desde los botones del aviso "¿Llueve en el centro?" (código firmado, vale 3 h)
+app.post('/api/public/rain-answer', (req, res) => {
+  const b = req.body || {};
+  if (!push.askTokenOk(b.t)) return res.status(403).json({ error: 'El aviso ya venció. Márcalo desde el panel, sección Alerta.' });
+  const db = load(), dry = b.ans === 'no';
+  db.alert.observed = { intensity: dry ? 0 : 1, ...(dry ? { dry: true } : {}), at: new Date().toISOString(), until: new Date(Date.now() + 120 * 60000).toISOString(), via: 'aviso' };
+  save(); res.json({ ok: true, text: dry ? 'Marcado: no llueve en el centro (2 h).' : 'Marcado: lluvia leve en el centro (2 h). Cámbiala en el panel si es más fuerte.' }); setTimeout(pushTick, 300);
+});
 app.post('/api/public/push-unsubscribe', (req, res) => { push.removeSub(String(req.body?.endpoint || '')); res.json({ ok: true }); });
 app.post('/api/admin/push/test', auth, async (req, res) => {
   const r = await push.sendAll({ title: 'Prueba de avisos', body: 'Si ves esto, las notificaciones funcionan en este teléfono.', tag: 'prueba' });
