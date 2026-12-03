@@ -848,3 +848,7 @@ body:has(#sheet-bg.open) .install,body:has(#sheet-bg.open) .push-tip,body:has(#p
 .offline-pill[data-kind=wx]::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:pillspin .8s linear infinite}
 @keyframes pillspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.offline-pill[data-kind=wx]::before{animation:none}}
+/* Aviso "¿Llueve en el centro?": resalta la tarjeta al llegar desde la notificación */
+.obs-card.flash{animation:obsFlash 2.4s ease-out}
+@keyframes obsFlash{0%,40%{box-shadow:0 0 0 4px var(--amarillo,#F5A623)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.obs-card.flash{animation:none;box-shadow:0 0 0 3px var(--amarillo,#F5A623)}}

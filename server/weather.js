@@ -576,6 +576,7 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
     ok: true, sources, checkedAt: at, modelsNeeded: need,
     decidedBy: intensity > 0 ? top.name : null,
     // Qué fuente manda ahora sobre "llueve / no llueve" en la ciudad (se muestra al público)
+    airportOn,
     nowFrom: intensity > 0 ? top.name : extra.some(x => x.id === 'equipo' && x.ok && x.dry) ? 'Equipo EMOVTT' : airportOn ? metar.name : stations.some(x => x?.ok && x.cityIfCloudy) ? 'Estación El Guayabo y satélite' : null,
     source: live.map(s => s.id === 'modelos' ? `${provs} (${okM.length} modelos)` : s.name).join(' + '),
     observedAt: (intensity > 0 ? top.at : base?.observedAt) || at,

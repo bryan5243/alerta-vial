@@ -1,6 +1,7 @@
 // Notificaciones push (Web Push). Las claves VAPID se crean una vez y se guardan en la base (db.push).
 // Cada teléfono que activa los avisos queda en db.push.subs. No hay servicios de pago: lo envía el navegador del teléfono.
 import webpush from 'web-push';
+import crypto from 'node:crypto';
 import { load, save } from './db.js';
 
 function store() {
@@ -26,15 +27,25 @@ export function addSub(sub, admin = false) {
 export function removeSub(endpoint) { const p = store(); const n = p.subs.length; p.subs = p.subs.filter(s => s.endpoint !== endpoint); if (p.subs.length !== n) save(); }
 
 export const adminCount = () => store().subs.filter(s => s.admin).length;
-export async function sendAll({ title, body, tag, level, url }, { adminOnly = false } = {}) {
+export async function sendAll({ title, body, tag, level, url, ask }, { adminOnly = false } = {}) {
   const p = store(), subs = adminOnly ? p.subs.filter(s => s.admin) : p.subs;
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:alertavial@emovtt.gob.ec', p.vapid.publicKey, p.vapid.privateKey);
-  const payload = JSON.stringify({ title, body, tag: tag || 'alertavial', level: level || 'normal', url: url || '/' });
+  const payload = JSON.stringify({ title, body, tag: tag || 'alertavial', level: level || 'normal', url: url || '/', ...(ask ? { ask } : {}) });
   let sent = 0, dead = [];
   await Promise.all(subs.map(s => webpush.sendNotification(s, payload, { TTL: 3 * 3600, urgency: 'high' }).then(() => { sent++; })
     .catch(e => { if (e.statusCode === 404 || e.statusCode === 410) dead.push(s.endpoint); })));
   if (dead.length) { p.subs = p.subs.filter(s => !dead.includes(s.endpoint)); save(); }
   return { sent, removed: dead.length, total: subs.length };
+}
+
+// Pregunta al administrador "¿llueve en el centro?": la respuesta llega desde los botones del aviso con este
+// código firmado (vale 3 h), sin pedir la clave del panel en el teléfono.
+const askSig = exp => crypto.createHmac('sha256', 'lluvia-centro|' + store().vapid.privateKey).update(String(exp)).digest('hex').slice(0, 32);
+export const askToken = () => { const exp = Date.now() + 3 * 3600000; return `${exp}.${askSig(exp)}`; };
+export function askTokenOk(t) {
+  const [exp, sig] = String(t || '').split('.');
+  if (!/^\d{13}$/.test(exp || '') || +exp < Date.now() || typeof sig !== 'string' || sig.length !== 32) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(askSig(exp)));
 }
 
 const LV = { normal: 0, amarilla: 1, naranja: 2, roja: 3 };
@@ -75,6 +86,14 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   const nearSt = (w.sources || []).filter(s => s?.ok && s.wet && s.zone && s.zone !== 'baja').map(s => (/Estación (.+?) \(/.exec(s.name || '') || [])[1] || s.name);
   if (!first && nearSt.length && !rainy && !L.near && can('near')) await fire('near', { title: `${pre}Precaución: llueve cerca de Santa Rosa`, body: `${nearSt.length > 1 ? 'Las estaciones' : 'La estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.`, tag: 'lluvia', level: 'amarilla' });
   L.near = nearSt.length > 0;
+  // 3c) Se apagó el aeropuerto (de noche) y llueve en la parte alta: solo el administrador decide si llueve en el centro
+  const obs = load().alert?.observed, marked = !!(obs && new Date(obs.until) > now);
+  const ask = !simulated && nearSt.length > 0 && !rainy && w.ok && w.airportOn === false && !marked;
+  if (!first && ask && !L.ask && can('ask')) {
+    const m = { title: '¿Llueve en el centro de Santa Rosa?', body: `El aeropuerto no está reportando y ${nearSt.length > 1 ? 'las estaciones' : 'la estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia en la parte alta. Confirma si también llueve en el centro.`, tag: 'pregunta-lluvia', level: 'amarilla', url: 'admin#lluvia', ask: askToken() };
+    L.askAt = now; save(); out.push({ k: 'ask', ...m }); await sendAll(m, { adminOnly: true });
+  }
+  L.ask = ask;
   // 4) Empezó a llover, la lluvia aumentó (moderada o fuerte) o paró
   const it = Math.min(3, w.intensity || 0), prevInt = L.int ?? 0;
   if (!first && rainy && !L.rain && can('rain')) await fire('rain', { title: `${pre}${it ? INT_TXT[it] : 'Está lloviendo'} en Santa Rosa`, body: 'Revisa las calles inundadas y las vías alternas antes de salir.', tag: 'lluvia', level: it >= 2 ? 'naranja' : 'amarilla' });
