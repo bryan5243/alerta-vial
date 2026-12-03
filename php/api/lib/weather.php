@@ -536,6 +536,7 @@ function combine(array $remote, array $extra = []): array {
   $gauge = first_of($stations, fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja' && isset($x['rain3h']));
   $pk = function ($k) use ($base, $okM) { if (($base[$k] ?? null) !== null) return $base[$k]; $m = first_of($okM, fn($m) => ($m[$k] ?? null) !== null); return $m[$k] ?? null; };
   $w = ['ok' => true, 'sources' => $sources, 'checkedAt' => $at, 'modelsNeeded' => $need, 'decidedBy' => $intensity > 0 ? $top['name'] : null,
+    'airportOn' => $airportOn,
     'nowFrom' => $intensity > 0 ? $top['name'] : (first_of($extra, fn($x) => ($x['id'] ?? '') === 'equipo' && !empty($x['ok']) && !empty($x['dry'])) ? 'Equipo EMOVTT' : ($airportOn ? $metar['name'] : (first_of($stations, fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy'])) ? 'Estación El Guayabo y satélite' : null))),
     'source' => implode(' + ', array_map(fn($s) => $s['id'] === 'modelos' ? "$provs ($n modelos)" : $s['name'], $live)),
     'observedAt' => ($intensity > 0 ? ($top['at'] ?? null) : ($base['observedAt'] ?? null)) ?: $at,

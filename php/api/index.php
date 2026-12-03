@@ -315,6 +315,14 @@ try {
     $sent = push_tick(); out(['ok' => true, 'at' => gmdate('c'), 'avisos' => count($sent)]);
   }
   if ($route === 'public/push-key' && $method === 'GET') out(['key' => push_public_key()]);
+  // Respuesta del administrador desde los botones del aviso "¿Llueve en el centro?" (código firmado, vale 3 h)
+  if ($route === 'public/rain-answer' && $method === 'POST') {
+    $b = body(); if (!push_ask_ok($b['t'] ?? '')) fail(403, 'El aviso ya venció. Márcalo desde el panel, sección Alerta.');
+    $dry = ($b['ans'] ?? '') === 'no';
+    db_lock(); $db = &db(); $db['alert']['observed'] = ['intensity' => $dry ? 0 : 1] + ($dry ? ['dry' => true] : []) + ['at' => now_iso(), 'until' => gmdate('Y-m-d\TH:i:s', time() + 7200) . '.000Z', 'via' => 'aviso']; db_save();
+    push_tick_now();
+    out(['ok' => true, 'text' => $dry ? 'Marcado: no llueve en el centro (2 h).' : 'Marcado: lluvia leve en el centro (2 h). Cámbiala en el panel si es más fuerte.']);
+  }
   if ($route === 'public/push-subscribe' && $method === 'POST') { if (push_add_sub(body()['subscription'] ?? null)) out(['ok' => true]); fail(400, 'Suscripción no válida.'); }
   if ($route === 'public/push-unsubscribe' && $method === 'POST') { push_remove_sub((string)(body()['endpoint'] ?? '')); out(['ok' => true]); }
   if ($route === 'public/sat.png' && $method === 'GET') {

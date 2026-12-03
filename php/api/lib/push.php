@@ -70,7 +70,7 @@ function push_encrypt(string $payload, string $p256dh, string $auth): string {
 }
 function push_send_all(array $msg, bool $adminOnly = false): array {
   $p = push_store(); $subs = $adminOnly ? array_values(array_filter($p['subs'], fn($s) => !empty($s['admin']))) : $p['subs'];
-  $payload = json_encode(['title' => $msg['title'], 'body' => $msg['body'], 'tag' => $msg['tag'] ?? 'alertavial', 'level' => $msg['level'] ?? 'normal', 'url' => $msg['url'] ?? null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+  $payload = json_encode(['title' => $msg['title'], 'body' => $msg['body'], 'tag' => $msg['tag'] ?? 'alertavial', 'level' => $msg['level'] ?? 'normal', 'url' => $msg['url'] ?? null] + (!empty($msg['ask']) ? ['ask' => $msg['ask']] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
   $sent = 0; $dead = []; $total = count($subs);
   foreach (array_chunk($subs, 50) as $chunk) {
     $reqs = [];
@@ -89,6 +89,14 @@ function push_send_all(array $msg, bool $adminOnly = false): array {
   return ['sent' => $sent, 'removed' => count($dead), 'total' => $total];
 }
 
+// Pregunta al administrador "¿llueve en el centro?": la respuesta llega desde los botones del aviso con este
+// código firmado (vale 3 h), sin pedir la clave del panel en el teléfono.
+function push_ask_sig(string $exp): string { return substr(hash_hmac('sha256', $exp, 'lluvia-centro|' . push_store()['vapid']['privateKey']), 0, 32); }
+function push_ask_token(): string { $exp = (string)(now_ms() + 3 * 3600000); return $exp . '.' . push_ask_sig($exp); }
+function push_ask_ok($t): bool {
+  $parts = explode('.', (string)$t); if (count($parts) !== 2 || !preg_match('/^\d{13}$/', $parts[0]) || (int)$parts[0] < now_ms()) return false;
+  return hash_equals(push_ask_sig($parts[0]), $parts[1]);
+}
 // Decide qué avisar según el estado actual. Solo avisa cuando algo EMPIEZA o EMPEORA (no repite cada 5 minutos).
 function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated): array {
   // Las simulaciones llevan su propio registro (lastSim) y no tienen espera entre avisos: cada prueba avisa,
@@ -121,6 +129,15 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   $n = count($nearSt);
   if (!$first && $n && !$rainy && empty($L['near']) && $can('near')) $msgs['near'] = ['title' => $pre . 'Precaución: llueve cerca de Santa Rosa', 'body' => ($n > 1 ? 'Las estaciones ' : 'La estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   $L['near'] = $n > 0;
+  // Se apagó el aeropuerto (de noche) y llueve en la parte alta: solo el administrador decide si llueve en el centro
+  $obs = db_load()['alert']['observed'] ?? null; $marked = $obs && strtotime($obs['until'] ?? '') > time();
+  $ask = !$simulated && $n > 0 && !$rainy && !empty($w['ok']) && ($w['airportOn'] ?? null) === false && !$marked;
+  $askMsg = null;
+  if (!$first && $ask && empty($L['ask']) && $can('ask')) {
+    $askMsg = ['title' => '¿Llueve en el centro de Santa Rosa?', 'body' => 'El aeropuerto no está reportando y ' . ($n > 1 ? 'las estaciones ' : 'la estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia en la parte alta. Confirma si también llueve en el centro.', 'tag' => 'pregunta-lluvia', 'level' => 'amarilla', 'url' => 'admin#lluvia', 'ask' => push_ask_token()];
+    $L['askAt'] = $now;
+  }
+  $L['ask'] = $ask;
   if (!$first && $rainy && empty($L['rain']) && $can('rain')) $msgs['rain'] = ['title' => $pre . (min(3, (int)($w['intensity'] ?? 0)) ? ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte'][min(3, (int)$w['intensity'])] : 'Está lloviendo') . ' en Santa Rosa', 'body' => 'Revisa las calles inundadas y las vías alternas antes de salir.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   // Empezó a llover (ya en el bloque de arriba), la lluvia aumentó (moderada o fuerte) o paró
   $INT = ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte']; $it = min(3, (int)($w['intensity'] ?? 0)); $prevInt = $L['int'] ?? 0;
@@ -132,5 +149,6 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   foreach ($msgs as $k => $m) $L[$k . 'At'] = $now;
   if (json_encode($L) !== json_encode($p[$slot] ?? null)) { db_lock(); $db = &db(); $db['push'][$slot] = $L; db_save(); }
   foreach ($msgs as $k => $m) { $out[] = ['k' => $k] + $m; if ($p['subs']) push_send_all($m); }
+  if ($askMsg) { $out[] = ['k' => 'ask'] + $askMsg; push_send_all($askMsg, true); }
   return $out;
 }
