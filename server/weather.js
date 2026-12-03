@@ -509,7 +509,7 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // Turnos (pedido del 30-nov-2026): mientras el aeropuerto tenga un reporte de la última hora decide el aeropuerto; si se apaga
   // (de noche) o deja de enviar reportes por más de 1 h, pasa a decidir El Guayabo con el satélite.
   const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 60);
-  if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h: ahora decide El Guayabo` };
+  if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h (aeropuerto cerrado o sin enviar)` };
   stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet && satCloudy && !airportOn ? { ...x, zone: 'baja', viaSat: true, detail: `${x.detail} · el satélite ve nubes sobre la ciudad (${sat.cloudShare} %): cuenta como lluvia en la ciudad` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);
