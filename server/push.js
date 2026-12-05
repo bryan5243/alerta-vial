@@ -100,7 +100,7 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   L.ask = ask;
   // 4) Empezó a llover, la lluvia aumentó (moderada o fuerte) o paró
   const it = Math.min(3, w.intensity || 0), prevInt = L.int ?? 0;
-  if (!first && rainy && !L.rain && can('rain')) await fire('rain', { title: `${pre}${it ? INT_TXT[it] : 'Está lloviendo'} en Santa Rosa`, body: 'Revisa las calles inundadas y las vías alternas antes de salir.', tag: 'lluvia', level: it >= 2 ? 'naranja' : 'amarilla' });
+  if (!first && rainy && !L.rain && can('rain')) await fire('rain', { title: `${pre}${it ? INT_TXT[it] : 'Está lloviendo'} en ${w.upland ? 'la parte alta de ' : ''}Santa Rosa`, body: 'Revisa las calles inundadas y las vías alternas antes de salir.', tag: 'lluvia', level: it >= 2 ? 'naranja' : 'amarilla' });
   else if (!first && rainy && L.rain && !storm && it >= 2 && it > prevInt && can('heavier')) await fire('heavier', { title: `${pre}La lluvia aumentó: ${INT_TXT[it].toLowerCase()}`, body: it >= 3 ? 'Las calles bajas se inundan rápido. Evítalas y usa las vías alternas.' : 'Pueden empezar a inundarse las calles bajas. Revisa el mapa antes de salir.', tag: 'lluvia', level: it >= 3 ? 'roja' : 'naranja' });
   if (!first && !rainy && L.rain && can('stop')) await fire('stop', { title: `${pre}Paró la lluvia`, body: 'Las calles pueden seguir con agua un rato. Revisa el mapa antes de salir.', tag: 'lluvia', level: 'normal' });
   L.rain = !!rainy; L.int = rainy ? it : 0; save();
