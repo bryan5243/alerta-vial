@@ -599,6 +599,15 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // (marcaba 100 % y 2,3 mm con el cielo seco). Queda una probabilidad baja por si se forma algo dentro de la hora.
   else if ((radarDry || groundDry) && w.hourly.length) w.hourly[0] = { ...w.hourly[0], fc: w.hourly[0].probability, probability: Math.min(w.hourly[0].probability, NOW_DRY_PROB), precipitation: 0, estimated: undefined, observed: true };
   w.nowcast = nowcast(w, radar, verify, sat);
+  // Pronóstico guiado por las estaciones (pedido del 4-dic-2026: llovía y los modelos daban 0 %). Si el aeropuerto ve lluvia
+  // (encima o alrededor) o un pluviómetro de El Guayabo/Ducupalta está mojado, la hora en curso y las 3 siguientes valen
+  // al menos STATION_PROB, digan lo que digan los modelos.
+  const stRain = [...(airportOn && (metar.intensity > 0 || metar.near) ? ['el aeropuerto'] : []),
+    ...stations.filter(x => x?.ok && x.wet).map(x => `la estación ${(/Estación (.+?) \(/.exec(x.name || '') || [])[1] || x.name}`)];
+  if (stRain.length && !w.intensity && w.hourly.length) {
+    w.stationRain = stRain;
+    w.hourly = w.hourly.map((h, i) => i < 4 && (h.probability ?? 0) < STATION_PROB ? { ...h, fc: h.fc ?? h.probability, probability: STATION_PROB, byStation: true, estimated: undefined } : h);
+  }
   // Probabilidad de lluvia: la de la hora en curso y las 3 siguientes, y la mayor de las próximas 24 h
   if (w.hourly.length) {
     w.probNext3h = Math.max(...w.hourly.slice(0, 4).map(h => h.probability));
@@ -717,14 +726,15 @@ export function dayParts(hourly) {
 // Aviso de lluvia probable (no cambia el semáforo). Solo se publica si en alguna de las próximas 6 horas la
 // probabilidad llega a NOTICE_PROB (80 %): con menos, el aviso se cae a "calma" aunque haya otras señales,
 // porque avisar de una lluvia que no llega confunde a la gente. Las demás señales solo explican el aviso.
-export const NOTICE_PROB = 80;
+export const NOTICE_PROB = 80, STATION_PROB = 85;
 function outlookOf(w, { okM, metar, need, base, radarDry }) {
   const reasons = []; let score = 0;
   // Para la hora en curso manda el radar: si no ve nada sobre la ciudad ni cerca, el pronóstico de "esta hora" ya falló
   // (decía "Lluvia probable 11:00" a las 11:42 sin una gota). Se miran las horas siguientes.
-  const hrs = (w.hourly || []).slice(radarDry ? 1 : 0, 7);
+  const hrs = (w.hourly || []).slice(radarDry && !w.stationRain ? 1 : 0, 7);
   const peak = Math.max(0, ...hrs.map(h => h.probability ?? 0));
   if (peak >= NOTICE_PROB) { score += 3; reasons.push(`probabilidad de lluvia de ${peak} % en las próximas 6 h`); }
+  if (w.stationRain?.length) { score += 3; reasons.unshift(`llueve en ${w.stationRain.join(' y ')}: la lluvia puede llegar a la ciudad`); }
   const wet = okM.filter(m => (m.rainNext3h || 0) >= MIN_MM);
   if (wet.length) {
     score += wet.length >= need ? 2 : 1;

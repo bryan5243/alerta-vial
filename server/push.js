@@ -80,7 +80,7 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   if (!first && storm && !L.storm && can('storm')) await fire('storm', { title: `${pre}Tormenta en la zona`, body: 'Hay tormenta o se prevé en las próximas horas. Evita ríos, canales y calles bajas.', tag: 'tormenta', level: 'naranja' });
   L.storm = !!storm;
   // 3) Se aproxima lluvia / empezó a llover
-  if (!first && !storm && soon && !L.soon && !rainy && can('soon')) await fire('soon', { title: `${pre}Se aproxima lluvia`, body: w.outlook?.text || 'Es probable un aguacero en las próximas horas. Lleva paraguas.', tag: 'lluvia', level: 'amarilla' });
+  if (!first && !storm && soon && !L.soon && !rainy && !w.stationRain?.length && can('soon')) await fire('soon', { title: `${pre}Se aproxima lluvia`, body: w.outlook?.text || 'Es probable un aguacero en las próximas horas. Lleva paraguas.', tag: 'lluvia', level: 'amarilla' });
   L.soon = !!soon;
   // 3b) Precaución: llueve en las estaciones de los alrededores (El Guayabo, Ducupalta) aunque en la ciudad todavía no
   const nearSt = (w.sources || []).filter(s => s?.ok && s.wet && s.zone && s.zone !== 'baja').map(s => (/Estación (.+?) \(/.exec(s.name || '') || [])[1] || s.name);
