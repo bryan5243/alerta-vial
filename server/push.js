@@ -86,11 +86,15 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   const nearSt = (w.sources || []).filter(s => s?.ok && s.wet && s.zone && s.zone !== 'baja').map(s => (/Estación (.+?) \(/.exec(s.name || '') || [])[1] || s.name);
   if (!first && nearSt.length && !rainy && !L.near && can('near')) await fire('near', { title: `${pre}Precaución: llueve cerca de Santa Rosa`, body: `${nearSt.length > 1 ? 'Las estaciones' : 'La estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.`, tag: 'lluvia', level: 'amarilla' });
   L.near = nearSt.length > 0;
-  // 3c) Se apagó el aeropuerto (de noche) y llueve en la parte alta: solo el administrador decide si llueve en el centro
+  // 3c) Se apagó el aeropuerto (de noche) y llueve en la parte alta, o el satélite ve nubes de lluvia sobre la ciudad
+  // (pedido del 4-dic-2026: llovía moderado en el centro con El Guayabo y Ducupalta secos): solo el administrador decide
+  const sat = (w.sources || []).find(s => s?.id === 'satelite' && s.ok);
+  const satRain = !!(sat && (sat.storm || (sat.stormKm != null && sat.stormKm <= 15) || ((sat.cloudShare ?? 0) >= 70 && (sat.topKm ?? 0) >= 8)));
   const obs = load().alert?.observed, marked = !!(obs && new Date(obs.until) > now);
-  const ask = !simulated && nearSt.length > 0 && !rainy && w.ok && w.airportOn === false && !marked;
+  const ask = !simulated && (nearSt.length > 0 || satRain) && !rainy && w.ok && w.airportOn === false && !marked;
   if (!first && ask && !L.ask && can('ask')) {
-    const m = { title: '¿Llueve en el centro de Santa Rosa?', body: `El aeropuerto no está reportando y ${nearSt.length > 1 ? 'las estaciones' : 'la estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia en la parte alta. Confirma si también llueve en el centro.`, tag: 'pregunta-lluvia', level: 'amarilla', url: 'admin#lluvia', ask: askToken() };
+    const why = nearSt.length ? `${nearSt.length > 1 ? 'las estaciones' : 'la estación'} ${nearSt.join(' y ')} ${nearSt.length > 1 ? 'registran' : 'registra'} lluvia en la parte alta` : 'el satélite ve nubes de lluvia sobre la ciudad';
+    const m = { title: '¿Llueve en el centro de Santa Rosa?', body: `El aeropuerto no está reportando y ${why}. Confirma si llueve en el centro.`, tag: 'pregunta-lluvia', level: 'amarilla', url: 'admin#lluvia', ask: askToken() };
     L.askAt = now; save(); out.push({ k: 'ask', ...m }); await sendAll(m, { adminOnly: true });
   }
   L.ask = ask;
