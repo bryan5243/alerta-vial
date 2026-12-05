@@ -129,12 +129,16 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   $n = count($nearSt);
   if (!$first && $n && !$rainy && empty($L['near']) && $can('near')) $msgs['near'] = ['title' => $pre . 'Precaución: llueve cerca de Santa Rosa', 'body' => ($n > 1 ? 'Las estaciones ' : 'La estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia. Los ríos pueden crecer y la lluvia puede llegar a la ciudad.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   $L['near'] = $n > 0;
-  // Se apagó el aeropuerto (de noche) y llueve en la parte alta: solo el administrador decide si llueve en el centro
+  // Se apagó el aeropuerto (de noche) y llueve en la parte alta, o el satélite ve nubes de lluvia sobre la ciudad
+  // (pedido del 4-dic-2026: llovía moderado en el centro con El Guayabo y Ducupalta secos): solo el administrador decide
+  $sat = null; foreach ($w['sources'] ?? [] as $s) if (($s['id'] ?? '') === 'satelite' && !empty($s['ok'])) { $sat = $s; break; }
+  $satRain = $sat && (!empty($sat['storm']) || (($sat['stormKm'] ?? null) !== null && $sat['stormKm'] <= 15) || (($sat['cloudShare'] ?? 0) >= 70 && ($sat['topKm'] ?? 0) >= 8));
   $obs = db_load()['alert']['observed'] ?? null; $marked = $obs && strtotime($obs['until'] ?? '') > time();
-  $ask = !$simulated && $n > 0 && !$rainy && !empty($w['ok']) && ($w['airportOn'] ?? null) === false && !$marked;
+  $ask = !$simulated && ($n > 0 || $satRain) && !$rainy && !empty($w['ok']) && ($w['airportOn'] ?? null) === false && !$marked;
   $askMsg = null;
   if (!$first && $ask && empty($L['ask']) && $can('ask')) {
-    $askMsg = ['title' => '¿Llueve en el centro de Santa Rosa?', 'body' => 'El aeropuerto no está reportando y ' . ($n > 1 ? 'las estaciones ' : 'la estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia en la parte alta. Confirma si también llueve en el centro.', 'tag' => 'pregunta-lluvia', 'level' => 'amarilla', 'url' => 'admin#lluvia', 'ask' => push_ask_token()];
+    $why = $n ? ($n > 1 ? 'las estaciones ' : 'la estación ') . implode(' y ', $nearSt) . ($n > 1 ? ' registran' : ' registra') . ' lluvia en la parte alta' : 'el satélite ve nubes de lluvia sobre la ciudad';
+    $askMsg = ['title' => '¿Llueve en el centro de Santa Rosa?', 'body' => "El aeropuerto no está reportando y $why. Confirma si llueve en el centro.", 'tag' => 'pregunta-lluvia', 'level' => 'amarilla', 'url' => 'admin#lluvia', 'ask' => push_ask_token()];
     $L['askAt'] = $now;
   }
   $L['ask'] = $ask;
