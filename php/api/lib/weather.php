@@ -468,6 +468,9 @@ function combine(array $remote, array $extra = []): array {
   // como lluvia de la ciudad, además del aeropuerto y de la marca del equipo. En "auto" solo deciden el aeropuerto y el equipo.
   $cs = $remote['cityStation'] ?? 'auto'; $picked = $cs === 'ambas' ? ['estacion', 'estacion2'] : (in_array($cs, ['estacion', 'estacion2'], true) ? [$cs] : []);
   if ($picked) $stations = array_map(fn($x) => !empty($x['ok']) && in_array($x['id'] ?? '', $picked, true) ? array_merge($x, ['zone' => 'baja', 'picked' => true, 'detail' => ($x['detail'] ?? '') . ' · elegida por el administrador: decide la lluvia de la ciudad']) : $x, $stations);
+  // Automático (pedido del 4-dic-2026): de día decide el aeropuerto; de noche, con el aeropuerto apagado, deciden El Guayabo y
+  // Ducupalta, como "lluvia en la parte alta" (como mucho moderada: alerta naranja). Si el satélite ve la ciudad despejada, no cuenta.
+  elseif ($cs === 'auto' && !$airportOn) $stations = array_map(fn($x) => !empty($x['ok']) && in_array($x['id'] ?? '', ['estacion', 'estacion2'], true) ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'upland' => true, 'detail' => ($x['detail'] ?? '') . ' · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)']) : $x, $stations);
   $isLow = fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja';
   $lowWet = (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['wet'])); $lowDry = !$lowWet && (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['dry']));
   $metarDry = $mOk && empty($metar['intensity']) && empty($metar['near']);
@@ -582,6 +585,7 @@ function combine(array $remote, array $extra = []): array {
   $w['heat'] = heat_info($w['apparent'], ($w['sun']['isDay'] ?? null) === 0);
   $w = array_merge($w, describe($w));
   if ($intensity !== $w['intensity']) $w = array_merge($w, ['intensity' => $intensity, 'raining' => $intensity > 0, 'condition' => $intensity ? INT_TXT[$intensity] : $w['condition']]);
+  if (!empty($w['intensity']) && !empty($top['upland'])) { $w['condition'] = INT_TXT[$w['intensity']] . ' en la parte alta'; $w['upland'] = true; }
   // Modelos con cielo cubierto pero el sol pasando entre las nubes: "Resplandor"
   if (!$w['intensity'] && ($w['sun']['sky'] ?? '') === 'parcial' && $w['condition'] === 'Nublado') $w['condition'] = 'Resplandor';
   if (!$w['intensity'] && ($w['sun']['sky'] ?? '') === 'soleado' && $w['condition'] === 'Nublado') $w['condition'] = 'Soleado';
