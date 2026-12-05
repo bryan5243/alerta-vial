@@ -459,7 +459,7 @@ async function fetchRemote(lat, lng, metarStation, owmKey) {
 let refreshing = null;
 // Combina modelos y observaciones. `extra` son fuentes locales (equipo, reportes) que arma el servidor.
 // Nadie espera a las fuentes: si hay un dato de menos de 1 h se responde con él al instante y se renueva por detrás.
-export async function getWeather({ lat, lng, metarStation = 'SERO', owmKey = '' } = {}, extra = []) {
+export async function getWeather({ lat, lng, metarStation = 'SERO', owmKey = '', cityStation = 'auto' } = {}, extra = []) {
   const key = `${lat},${lng},${metarStation},${owmKey ? 1 : 0}`;
   const age = Date.now() - cache.at, have = cache.data && cache.key === key;
   if (!have || age >= TTL) {
@@ -468,7 +468,7 @@ export async function getWeather({ lat, lng, metarStation = 'SERO', owmKey = '' 
     if (!have) await refreshing.catch(() => {});
   }
   const remote = cache.data && cache.key === key ? cache.data : await fetchRemote(lat, lng, metarStation, owmKey);
-  const w = combine({ ...remote, lightning: lightningSnapshot(), verify: verifyFromLog() }, extra);
+  const w = combine({ ...remote, lightning: lightningSnapshot(), verify: verifyFromLog(), cityStation }, extra);
   return w.ok ? applyRainLog(w) : w;
 }
 
@@ -476,7 +476,7 @@ export async function getWeather({ lat, lng, metarStation = 'SERO', owmKey = '' 
 const satDryOf = sat => !!(sat?.ok && sat.clear && !(sat.stormKm != null && sat.stormKm <= 25));
 const satWetOf = sat => !!(sat?.ok && sat.storm);
 const obsDryPre = (radar, metar, sat) => (radar?.ok && !radar.intensity && !radar.near) || (metar?.ok && !metar.intensity && !metar.near) || satDryOf(sat);
-export function combine({ models, metar, owm, radar, wttr, lightning, sat, station, stations = station ? [station] : [], at, verify }, extra = []) {
+export function combine({ models, metar, owm, radar, wttr, lightning, sat, station, stations = station ? [station] : [], at, verify, cityStation = 'auto' }, extra = []) {
   // wttr.in es pronóstico: su "tormenta ahora" solo cuenta si el detector de rayos o el aeropuerto la confirman.
   if (wttr?.ok && wttr.thunderNow && !(lightning?.strikes15 > 0 || metar?.ts)) wttr = { ...wttr, thunderNow: false, detail: `${wttr.detail} · sin rayos detectados: no cuenta como tormenta` };
   // El aeropuerto reporta cada hora; el radar, cada 10 min. Si un radar al menos 30 min más reciente ya no ve lluvia ni sobre la ciudad
@@ -512,6 +512,10 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 60);
   if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h (aeropuerto cerrado o sin enviar)` };
   stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet && satCloudy && !airportOn ? { ...x, zone: 'baja', viaSat: true, detail: `${x.detail} · el satélite ve nubes sobre la ciudad (${sat.cloudShare} %): cuenta como lluvia en la ciudad` } : x);
+  // Estación elegida por el administrador (Alerta → "¿Qué estación decide la lluvia de la ciudad?"): su pluviómetro cuenta
+  // como lluvia de la ciudad, además del aeropuerto y de la marca del equipo. En "auto" solo deciden el aeropuerto y el equipo.
+  const picked = cityStation === 'ambas' ? ['estacion', 'estacion2'] : ['estacion', 'estacion2'].includes(cityStation) ? [cityStation] : [];
+  if (picked.length) stations = stations.map(x => x?.ok && picked.includes(x.id) ? { ...x, zone: 'baja', picked: true, detail: `${x.detail} · elegida por el administrador: decide la lluvia de la ciudad` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);
   const highBlocked = highWet && !lowWet && (lowDry || metarDry);
