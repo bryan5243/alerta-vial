@@ -373,6 +373,7 @@ app.put('/api/admin/config', auth, (req, res) => {
     lat: +(c.weather.lat ?? db.config.weather.lat), lng: +(c.weather.lng ?? db.config.weather.lng),
     rainThresholdMm: +(c.weather.rainThresholdMm ?? db.config.weather.rainThresholdMm),
     rainThresholdMm3h: +(c.weather.rainThresholdMm3h ?? db.config.weather.rainThresholdMm3h),
+    cityStation: ['auto', 'estacion', 'estacion2', 'ambas'].includes(c.weather.cityStation ?? db.config.weather.cityStation) ? (c.weather.cityStation ?? db.config.weather.cityStation) : 'auto',
     stepDownMin: Math.max(5, Math.min(360, +(c.weather.stepDownMin ?? db.config.weather.stepDownMin ?? 45) || 45)),
     drainHours: Math.max(0, Math.min(48, +(c.weather.drainHours ?? db.config.weather.drainHours ?? 3) || 0)),
     metarStation: String(c.weather.metarStation ?? db.config.weather.metarStation ?? 'SERO').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4),
