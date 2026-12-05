@@ -6,7 +6,7 @@
 //  · World Weather Online (wttr.in): respaldo y probabilidad de tormenta eléctrica
 //  · OpenWeatherMap (opcional) y lo que marca el equipo en el panel
 // Los pronósticos solos no confirman lluvia: hace falta radar o aeropuerto (o varios modelos de acuerdo).
-const AV_TTL = 300000, OM_TTL = 600000, OM_BLOCK = 900000, OM_STALE = 3600000, MIN_MM = 0.5, WET_MM = 0.1, NOTICE_PROB = 80, FC_MAX_PROB = 90, NOW_DRY_PROB = 20, ECHO_R = 40;
+const AV_TTL = 300000, OM_TTL = 600000, OM_BLOCK = 900000, OM_STALE = 3600000, MIN_MM = 0.5, WET_MM = 0.1, NOTICE_PROB = 80, STATION_PROB = 85, FC_MAX_PROB = 90, NOW_DRY_PROB = 20, ECHO_R = 40;
 // Corrección de las próximas horas con el radar y con los aciertos recientes de los modelos (igual que en Node)
 const NOWCAST = ['h1Clear' => 35, 'h1Far' => 50, 'h2Clear' => 60, 'near1' => 25, 'near2' => 45, 'bustProb' => 70];
 const AV_UA = 'AlertaVial/1.0 (alertas de inundacion)', METNO_UA = 'AlertaVial/1.0 github.com/bryan5243/alerta-vial';
@@ -551,6 +551,15 @@ function combine(array $remote, array $extra = []): array {
   // No llueve y el radar no ve nada sobre la ciudad ni cerca: la columna "Ahora" muestra lo observado, no el pronóstico
   elseif (($radarDry || $groundDry) && $w['hourly']) { $h0 = $w['hourly'][0]; unset($h0['estimated']); $w['hourly'][0] = array_merge($h0, ['fc' => $h0['probability'], 'probability' => min($h0['probability'], NOW_DRY_PROB), 'precipitation' => 0, 'observed' => true]); }
   $w['nowcast'] = nowcast($w, $radar, $remote['verify'] ?? null, $sat);
+  // Pronóstico guiado por las estaciones (pedido del 4-dic-2026: llovía y los modelos daban 0 %). Si el aeropuerto ve lluvia
+  // (encima o alrededor) o un pluviómetro de El Guayabo/Ducupalta está mojado, la hora en curso y las 3 siguientes valen
+  // al menos STATION_PROB, digan lo que digan los modelos.
+  $stRain = $airportOn && (($metar['intensity'] ?? 0) > 0 || !empty($metar['near'])) ? ['el aeropuerto'] : [];
+  foreach ($stations as $x) if (!empty($x['ok']) && !empty($x['wet'])) $stRain[] = 'la estación ' . (preg_match('/Estación (.+?) \(/u', $x['name'] ?? '', $mm) ? $mm[1] : ($x['name'] ?? ''));
+  if ($stRain && empty($w['intensity']) && $w['hourly']) {
+    $w['stationRain'] = $stRain;
+    foreach ($w['hourly'] as $i => $h) { if ($i >= 4) break; if (($h['probability'] ?? 0) < STATION_PROB) { unset($h['estimated']); $w['hourly'][$i] = array_merge($h, ['fc' => $h['fc'] ?? $h['probability'], 'probability' => STATION_PROB, 'byStation' => true]); } }
+  }
   if ($w['hourly']) {
     $w['probNext3h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 0, 4)));
     $w['maxProbability24h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 1, 24)) ?: [0]);
@@ -654,9 +663,11 @@ function day_parts(array $hourly): array {
 function outlook_of(array $w, array $okM, $metar, int $need, bool $radarDry = false): array {
   $reasons = []; $score = 0;
   // Para la hora en curso manda el radar: si no ve nada sobre la ciudad ni cerca, se miran las horas siguientes
-  $hrs = array_slice($w['hourly'] ?? [], $radarDry ? 1 : 0, $radarDry ? 6 : 7);
+  $rd = $radarDry && empty($w['stationRain']);
+  $hrs = array_slice($w['hourly'] ?? [], $rd ? 1 : 0, $rd ? 6 : 7);
   $peak = max(array_merge([0], array_map(fn($h) => $h['probability'] ?? 0, $hrs)));
   if ($peak >= NOTICE_PROB) { $score += 3; $reasons[] = "probabilidad de lluvia de $peak % en las próximas 6 h"; }
+  if (!empty($w['stationRain'])) { $score += 3; array_unshift($reasons, 'llueve en ' . implode(' y ', $w['stationRain']) . ': la lluvia puede llegar a la ciudad'); }
   $wet = array_values(array_filter($okM, fn($m) => ($m['rainNext3h'] ?? 0) >= MIN_MM));
   if ($wet) { $score += count($wet) >= $need ? 2 : 1; $reasons[] = count($wet) . ' de ' . count($okM) . ' modelos prevén lluvia en las próximas 3 h (hasta ~' . str_replace('.', ',', (string)r1(max(array_map(fn($m) => $m['rainNext3h'], $wet)))) . ' mm)'; }
   $cape = max(array_merge([-1], array_map(fn($m) => $m['capeMax6h'] ?? -1, $okM)));

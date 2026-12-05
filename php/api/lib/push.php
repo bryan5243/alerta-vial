@@ -120,7 +120,7 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   $L['level'] = $lv;
   if (!$first && $storm && empty($L['storm']) && $can('storm')) $msgs['storm'] = ['title' => $pre . 'Tormenta en la zona', 'body' => 'Hay tormenta o se prevé en las próximas horas. Evita ríos, canales y calles bajas.', 'tag' => 'tormenta', 'level' => 'naranja'];
   $L['storm'] = $storm;
-  if (!$first && !$storm && $soon && empty($L['soon']) && !$rainy && $can('soon')) $msgs['soon'] = ['title' => $pre . 'Se aproxima lluvia', 'body' => ($w['outlook']['text'] ?? '') ?: 'Es probable un aguacero en las próximas horas. Lleva paraguas.', 'tag' => 'lluvia', 'level' => 'amarilla'];
+  if (!$first && !$storm && $soon && empty($L['soon']) && !$rainy && empty($w['stationRain']) && $can('soon')) $msgs['soon'] = ['title' => $pre . 'Se aproxima lluvia', 'body' => ($w['outlook']['text'] ?? '') ?: 'Es probable un aguacero en las próximas horas. Lleva paraguas.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   $L['soon'] = $soon;
   // Precaución: llueve en las estaciones de los alrededores (El Guayabo, Ducupalta) aunque en la ciudad todavía no
   $nearSt = [];
