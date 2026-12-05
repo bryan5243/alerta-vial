@@ -516,6 +516,9 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // como lluvia de la ciudad, además del aeropuerto y de la marca del equipo. En "auto" solo deciden el aeropuerto y el equipo.
   const picked = cityStation === 'ambas' ? ['estacion', 'estacion2'] : ['estacion', 'estacion2'].includes(cityStation) ? [cityStation] : [];
   if (picked.length) stations = stations.map(x => x?.ok && picked.includes(x.id) ? { ...x, zone: 'baja', picked: true, detail: `${x.detail} · elegida por el administrador: decide la lluvia de la ciudad` } : x);
+  // Automático (pedido del 4-dic-2026): de día decide el aeropuerto; de noche, con el aeropuerto apagado, deciden El Guayabo y
+  // Ducupalta, como "lluvia en la parte alta" (como mucho moderada: alerta naranja). Si el satélite ve la ciudad despejada, no cuenta.
+  else if (cityStation === 'auto' && !airportOn) stations = stations.map(x => x?.ok && ['estacion', 'estacion2'].includes(x.id) ? { ...x, zone: 'baja', viaSat: true, upland: true, detail: `${x.detail} · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);
   const highBlocked = highWet && !lowWet && (lowDry || metarDry);
@@ -633,6 +636,7 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   w.heat = heatInfo(w.apparent, w.sun?.isDay === 0);
   Object.assign(w, describe(w));
   if (intensity !== w.intensity) Object.assign(w, { intensity, raining: intensity > 0, condition: intensity ? INT_TXT[intensity] : w.condition });
+  if (w.intensity && top?.upland) { w.condition = `${INT_TXT[w.intensity]} en la parte alta`; w.upland = true; }
   // Sin lluvia: de día y despejado es "Soleado"; de noche, "Noche despejada"
   // Modelos con cielo cubierto pero el sol pasando entre las nubes: "Resplandor"
   if (!w.intensity && w.sun?.sky === 'parcial' && w.condition === 'Nublado') w.condition = 'Resplandor';
