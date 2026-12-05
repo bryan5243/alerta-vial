@@ -409,6 +409,7 @@ function admin_routes(string $method, array $seg): void {
       $db['config']['weather'] = array_merge($o, $w, ['lat' => (float)($w['lat'] ?? $o['lat']), 'lng' => (float)($w['lng'] ?? $o['lng']),
         'rainThresholdMm' => (float)($w['rainThresholdMm'] ?? $o['rainThresholdMm']), 'rainThresholdMm3h' => (float)($w['rainThresholdMm3h'] ?? $o['rainThresholdMm3h']),
         'stepDownMin' => max(5, min(360, (float)($w['stepDownMin'] ?? $o['stepDownMin'] ?? 45) ?: 45)), 'drainHours' => max(0, min(48, (float)($w['drainHours'] ?? $o['drainHours'] ?? 3) ?: 0)),
+        'cityStation' => in_array($w['cityStation'] ?? ($o['cityStation'] ?? 'auto'), ['auto', 'estacion', 'estacion2', 'ambas'], true) ? ($w['cityStation'] ?? ($o['cityStation'] ?? 'auto')) : 'auto',
         'metarStation' => substr(preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string)($w['metarStation'] ?? $o['metarStation'] ?? 'SERO')))), 0, 4),
         'owmKey' => s_val(trim((string)($w['owmKey'] ?? $o['owmKey'] ?? '')), 64)]);
     }

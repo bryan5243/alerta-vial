@@ -370,7 +370,7 @@ function get_weather(array $cfg, array $extra = []): array {
     if (!$lk || $now - ($lk['at'] ?? 0) > 60000) { cache_put('wx_refresh', ['at' => $now]); register_shutdown_function(function () use ($cfg) { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); weather_fetch($cfg); }); }
   }
   else $remote = weather_fetch($cfg);
-  $w = combine($remote + ['verify' => verify_from_log()], $extra);
+  $w = combine($remote + ['verify' => verify_from_log(), 'cityStation' => $cfg['cityStation'] ?? 'auto'], $extra);
   return !empty($w['ok']) ? apply_rain_log($w) : $w;
 }
 // Pide a la vez todas las fuentes vencidas y guarda el resultado
@@ -464,6 +464,10 @@ function combine(array $remote, array $extra = []): array {
   if (!$airportOn && !empty($metar['ok'])) $metar = array_merge($metar, ['detail' => ($metar['detail'] ?? '') . ' · sin reporte nuevo hace más de 1 h (aeropuerto cerrado o sin enviar)']);
   $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) && $satCloudy && !$airportOn
     ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'detail' => $x['detail'] . " · el satélite ve nubes sobre la ciudad ({$sat['cloudShare']} %): cuenta como lluvia en la ciudad"]) : $x, $stations);
+  // Estación elegida por el administrador (Alerta → "¿Qué estación decide la lluvia de la ciudad?"): su pluviómetro cuenta
+  // como lluvia de la ciudad, además del aeropuerto y de la marca del equipo. En "auto" solo deciden el aeropuerto y el equipo.
+  $cs = $remote['cityStation'] ?? 'auto'; $picked = $cs === 'ambas' ? ['estacion', 'estacion2'] : (in_array($cs, ['estacion', 'estacion2'], true) ? [$cs] : []);
+  if ($picked) $stations = array_map(fn($x) => !empty($x['ok']) && in_array($x['id'] ?? '', $picked, true) ? array_merge($x, ['zone' => 'baja', 'picked' => true, 'detail' => ($x['detail'] ?? '') . ' · elegida por el administrador: decide la lluvia de la ciudad']) : $x, $stations);
   $isLow = fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja';
   $lowWet = (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['wet'])); $lowDry = !$lowWet && (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['dry']));
   $metarDry = $mOk && empty($metar['intensity']) && empty($metar['near']);
