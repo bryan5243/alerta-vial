@@ -146,7 +146,54 @@ export async function satSource(lat, lng) {
     if (!s.sum) return { ...base, ok: false, error: s.error || 'sin datos del satélite' };
     const ageMin = Math.round((Date.now() - s.at) / 60e3);
     if (ageMin > SAT.maxAgeMin) return { ...base, ok: false, at: new Date(s.at).toISOString(), error: `la última imagen del satélite es de hace ${ageMin} min` };
-    return { ...base, ok: true, at: new Date(s.at).toISOString(), ...s.sum, detail: satDetail(s.sum, ageMin) };
+    const thick = await codState(lat, lng).catch(() => null);
+    return { ...base, ok: true, at: new Date(s.at).toISOString(), ...s.sum, ...(thick ? { cod: thick } : {}), detail: satDetail(s.sum, ageMin) + (thick ? ` · espesor de nubes: ${thick.cloud} % del cielo tapado (${thick.thick} % con nubes gruesas)` : '') };
   } catch (e) { return { ...base, ok: false, error: e.message }; }
+}
+// ---------- Espesor de las nubes (de día) ----------
+// ABI-L2-CODF: espesor óptico de las nubes a 640 nm cada 10 min (~4 km por píxel), solo con luz de día. Dice si las nubes
+// tapan el sol (gruesas, ≥ 10) o lo dejan pasar (finas, < 3, como los cirros o la bruma de la mañana). Pedido del 7-dic-2026:
+// el aeropuerto reporta cada hora y decía "nublado" con sol. El archivo pesa ~7 MB; solo se lee el recuadro de la ciudad.
+export const COD = { thin: 3, thick: 10, maxAgeMin: 30 };
+export function codCloud(vals) {
+  // % de cielo tapado: nube gruesa cuenta entera, media (3–10) cuenta la mitad, fina (< 3) no tapa el sol
+  if (!vals.length) return null;
+  return Math.round(vals.reduce((a, v) => a + (v >= COD.thick ? 100 : v >= COD.thin ? 50 : 0), 0) / vals.length);
+}
+const isDayUtc = t => { const h = new Date(t).getUTCHours() + new Date(t).getUTCMinutes() / 60; return h >= 11.5 && h <= 22.5; }; // ~6:30 a 17:30 en Ecuador
+let cod = { checked: 0, key: '', at: 0, cloud: null, thick: null, n: 0, error: '' };
+async function codRefresh(lat, lng) {
+  const now = Date.now(), bucket = BUCKETS[0], pre = p => p.replace('ABI-L2-ACHAF', 'ABI-L2-CODF');
+  const keys = (await Promise.all([pre(hourPrefix(now - 3600e3)), pre(hourPrefix(now))].map(p => listKeys(bucket, p).catch(() => [])))).flat().sort();
+  const key = keys.at(-1);
+  if (!key || now - scanTime(key) > COD.maxAgeMin * 60e3) throw new Error('sin imagen reciente del espesor de nubes');
+  if (key === cod.key) return;
+  const r = await fetch(`https://${bucket}.s3.amazonaws.com/${key}`, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`descarga ${r.status}`);
+  ready ||= h5wasm.ready; const { FS } = await ready;
+  const tmp = path.join(os.tmpdir(), `cod_${Date.now()}.nc`); FS.writeFile(tmp, new Uint8Array(await r.arrayBuffer()));
+  const f = new h5wasm.File(tmp, 'r');
+  try {
+    const at = (ds, k) => { const v = ds?.attrs?.[k]?.value; return Array.isArray(v) || ArrayBuffer.isView(v) ? Number(v[0]) : Number(v); };
+    const pj = f.get('goes_imager_projection'), X = f.get('x'), Y = f.get('y'), C = f.get('COD');
+    if (!pj || !C) throw new Error('archivo sin espesor de nubes');
+    const p = { a: at(pj, 'semi_major_axis'), b: at(pj, 'semi_minor_axis'), H: at(pj, 'perspective_point_height') + at(pj, 'semi_major_axis'), lon0: rad(at(pj, 'longitude_of_projection_origin')) };
+    const xs = at(X, 'scale_factor'), xo = at(X, 'add_offset'), ys = at(Y, 'scale_factor'), yo = at(Y, 'add_offset'), sc = at(C, 'scale_factor'), fill = at(C, '_FillValue');
+    const rc = (la, lo) => { const s = scanAngles(la, lo, p); return [Math.round((s.y - yo) / ys), Math.round((s.x - xo) / xs)]; };
+    const [r0, c0] = rc(lat + 0.13, lng - 0.13), [r1, c1] = rc(lat - 0.13, lng + 0.13), w = c1 - c0 + 1;
+    const blk = C.slice([[r0, r1 + 1], [c0, c1 + 1]]), vals = [], kmLng = 111 * Math.cos(rad(lat));
+    for (let dy = -SAT.cityKm; dy <= SAT.cityKm; dy += 3) for (let dx = -SAT.cityKm; dx <= SAT.cityKm; dx += 3) {
+      if (Math.hypot(dx, dy) > SAT.cityKm) continue;
+      const [r, c] = rc(lat + dy / 111, lng + dx / kmLng); if (r < r0 || r > r1 || c < c0 || c > c1) continue;
+      const v = Number(blk[(r - r0) * w + (c - c0)]); vals.push(v === fill || !Number.isFinite(v) ? 0 : v * sc); // sin dato de día = sin nube
+    }
+    cod = { ...cod, key, at: scanTime(key), cloud: codCloud(vals), thick: vals.length ? Math.round(vals.filter(v => v >= COD.thick).length / vals.length * 100) : null, n: vals.length, error: '' };
+  } finally { f.close(); try { FS.unlink(tmp); } catch {} }
+}
+export async function codState(lat, lng) {
+  const now = Date.now();
+  if (!isDayUtc(now)) return null;
+  if (now - cod.checked > 4 * 60e3) { cod.checked = now; await codRefresh(lat, lng).catch(e => { cod.error = e.message; }); }
+  return cod.cloud != null && now - cod.at <= COD.maxAgeMin * 60e3 ? { cloud: cod.cloud, thick: cod.thick, at: new Date(cod.at).toISOString() } : null;
 }
 export const satBounds = (lat, lng, box = SAT.box) => [[lat - box, lng - box], [lat + box, lng + box]];

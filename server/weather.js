@@ -862,9 +862,12 @@ const SAT_CLOUD_MAX = 60;
 const metarCloud = metar => (metar?.ok && metar.cloud != null && !(metar.at && Date.now() - Date.parse(metar.at) > 90 * 60000) ? metar.cloud : null);
 // Con nubes de tormenta sobre la ciudad (cimas muy altas y gruesas) el satélite sí puede decir "nublado"
 const satCloud = sat => (sat?.ok && sat.cloudShare != null ? (sat.storm ? sat.cloudShare : Math.min(sat.cloudShare, SAT_CLOUD_MAX)) : null);
-function cloudFrom(metar, sat) { return metarCloud(metar) != null ? 'aeropuerto' : satCloud(sat) != null && satCloud(sat) >= 40 ? 'satélite' : null; }
+// De día, el espesor de las nubes del satélite (cada 10 min) manda sobre el reporte del aeropuerto (cada hora): sabe si el sol pasa
+const codCloudOf = sat => (sat?.ok && sat.cod?.cloud != null && !(sat.cod.at && Date.now() - Date.parse(sat.cod.at) > 30 * 60000) ? sat.cod.cloud : null);
+function cloudFrom(metar, sat) { return codCloudOf(sat) != null ? 'satélite' : metarCloud(metar) != null ? 'aeropuerto' : satCloud(sat) != null && satCloud(sat) >= 40 ? 'satélite' : null; }
 function cloudNow(base, owm, metar, sat, intensity) {
-  const m = metarCloud(metar), st = satCloud(sat), rain = intensity ? 95 : 0;
+  const m = metarCloud(metar), st = satCloud(sat), cd = codCloudOf(sat), rain = intensity ? 95 : 0;
+  if (cd != null) return Math.max(cd, rain);
   if (m != null) return Math.max(m, sat?.ok && sat.storm ? st ?? 0 : 0, rain); // el aeropuerto ve el cielo desde abajo: manda él
   if (st != null && st >= 40) return Math.max(st, rain);
   return Math.max(base?.cloudCover ?? 0, owm?.cloudCover ?? 0, rain);
