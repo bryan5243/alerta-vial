@@ -199,8 +199,9 @@ export function metarAir(body) {
   const OK = { FEW: 15, SCT: 35, BKN: 75, OVC: 100, VV: 100 };
   for (const g of body.split(/\s+/)) {
     const c = /^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)/.exec(g);
+    // Nubes medias (base 5 000–9 900 pies, p. ej. BKN080): el sol suele pasar entre ellas, cuentan como mucho como "parcial" (7-dic-2026)
     // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
-    if (c) out.cloud = Math.max(out.cloud ?? 0, c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 100 ? Math.min(OK[c[1]], 30) : OK[c[1]]);
+    if (c) out.cloud = Math.max(out.cloud ?? 0, c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 100 ? Math.min(OK[c[1]], 30) : c[1] !== 'VV' && /^\d{3}$/.test(c[2]) && +c[2] >= 50 ? Math.min(OK[c[1]], 55) : OK[c[1]]);
     else if (/^(CAVOK|NSC|SKC|CLR|NCD)$/.test(g)) out.cloud = out.cloud ?? 0;
   }
   return out;
