@@ -29,8 +29,8 @@ function goes_km(float $la1, float $lo1, float $la2, float $lo2): float {
 }
 
 // ---------- Nubes (altura de la cima) ----------
-function goes_rc(float $lat, float $lng): array {
-  $p = GOES_PROJ; $g = ACHA_GRID; $r = M_PI / 180; $e2 = 1 - ($p['b'] ** 2) / ($p['a'] ** 2);
+function goes_rc(float $lat, float $lng, array $g = ACHA_GRID): array {
+  $p = GOES_PROJ; $r = M_PI / 180; $e2 = 1 - ($p['b'] ** 2) / ($p['a'] ** 2);
   $pc = atan(($p['b'] ** 2) / ($p['a'] ** 2) * tan($lat * $r)); $rc = $p['b'] / sqrt(1 - $e2 * cos($pc) ** 2); $dl = ($lng - $p['lon0']) * $r;
   $sx = $p['H'] - $rc * cos($pc) * cos($dl); $sy = -$rc * cos($pc) * sin($dl); $sz = $rc * sin($pc);
   $x = asin(-$sy / sqrt($sx * $sx + $sy * $sy + $sz * $sz)); $y = atan($sz / $sx);
@@ -119,7 +119,46 @@ function goes_sat(float $lat, float $lng): array {
   }
   if (empty($c['sum']) || ($c['pt'] ?? '') !== $key) return $base + ['ok' => false, 'error' => ($c['error'] ?? '') ?: 'sin datos del satélite'];
   $img = !empty($c['png']) ? ['url' => '/api/public/sat.png?t=' . intdiv($c['at'], 1000), 'bounds' => [[round($lat, 2) - SAT['box'], round($lng, 2) - SAT['box']], [round($lat, 2) + SAT['box'], round($lng, 2) + SAT['box']]]] : null;
-  return $base + ['ok' => true, 'at' => gmdate('c', intdiv($c['at'], 1000))] + $c['sum'] + ['image' => $img];
+  try { $cod = goes_cod(round($lat, 2), round($lng, 2)); } catch (Throwable $e) { $cod = null; }
+  return $base + ['ok' => true, 'at' => gmdate('c', intdiv($c['at'], 1000))] + $c['sum'] + ['image' => $img] + ($cod ? ['cod' => $cod] : []);
+}
+// ---------- Espesor de las nubes (de día) ----------
+// ABI-L2-CODF: espesor óptico de las nubes a 640 nm cada 10 min (~4 km por píxel), solo con luz de día. Dice si las nubes
+// tapan el sol (gruesas, ≥ 10) o lo dejan pasar (finas, < 3). Pedido del 7-dic-2026: el aeropuerto reporta cada hora y decía
+// "nublado" con sol. El archivo pesa ~7 MB; solo se descomprime el recuadro de la ciudad. Igual que server/sat.js.
+const COD_CFG = ['thin' => 3, 'thick' => 10, 'maxAgeMin' => 30];
+const COD_GRID = ['xs' => 0.00011200000153621659, 'xo' => -0.1518159955739975, 'ys' => -0.00011200000153621659, 'yo' => 0.1518159955739975, 'n' => 2712, 'scale' => 0.0024416300002485514, 'fill' => 65535];
+function cod_cloud(array $vals): ?int {
+  if (!$vals) return null; $t = 0; foreach ($vals as $v) $t += $v >= COD_CFG['thick'] ? 100 : ($v >= COD_CFG['thin'] ? 50 : 0);
+  return (int)round($t / count($vals));
+}
+function goes_cod(float $lat, float $lng): ?array {
+  $now = now_ms(); $h = (int)gmdate('G', intdiv($now, 1000)) + (int)gmdate('i', intdiv($now, 1000)) / 60;
+  if ($h < 11.5 || $h > 22.5) return null; // ~6:30 a 17:30 en Ecuador
+  $c = cache_get('goescod') ?: [];
+  if ($now - ($c['checked'] ?? 0) > 240000) {
+    $c['checked'] = $now;
+    try {
+      $keys = goes_list([goes_prefix('ABI-L2-CODF', $now - 3600000), goes_prefix('ABI-L2-CODF', $now)]); $k = end($keys);
+      if (!$k || $now - goes_time($k) > COD_CFG['maxAgeMin'] * 60000) throw new Exception('sin imagen reciente del espesor de nubes');
+      if ($k !== ($c['key'] ?? '')) {
+        $r = http_one(['url' => 'https://' . GOES_BUCKET . '.s3.amazonaws.com/' . $k, 'timeout' => 30]);
+        if ($r['err'] || $r['code'] !== 200) throw new Exception($r['err'] ?: "descarga {$r['code']}");
+        $a = h5_find($r['body'], 'COD'); if (!$a) throw new Exception('archivo sin espesor de nubes');
+        $d = h5_dataset($r['body'], $a); $g = COD_GRID;
+        [$r0, $c0] = goes_rc($lat + 0.13, $lng - 0.13, $g); [$r1, $c1] = goes_rc($lat - 0.13, $lng + 0.13, $g);
+        $blk = h5_read($r['body'], $d, [$r0, $r1, $c0, $c1]); $w = $c1 - $c0 + 1; $vals = []; $kmLng = 111 * cos($lat * M_PI / 180);
+        for ($dy = -SAT['cityKm']; $dy <= SAT['cityKm']; $dy += 3) for ($dx = -SAT['cityKm']; $dx <= SAT['cityKm']; $dx += 3) {
+          if (hypot($dx, $dy) > SAT['cityKm']) continue;
+          [$rr, $cc] = goes_rc($lat + $dy / 111, $lng + $dx / $kmLng, $g); if ($rr < $r0 || $rr > $r1 || $cc < $c0 || $cc > $c1) continue;
+          $v = $blk[($rr - $r0) * $w + ($cc - $c0)] ?? null; $vals[] = $v === null || $v === $g['fill'] ? 0 : $v * $g['scale']; // sin dato de día = sin nube
+        }
+        $c = array_merge($c, ['key' => $k, 'at' => goes_time($k), 'cloud' => cod_cloud($vals), 'thick' => $vals ? (int)round(count(array_filter($vals, fn($v) => $v >= COD_CFG['thick'])) / count($vals) * 100) : null, 'error' => '']);
+      }
+    } catch (Throwable $e) { $c['error'] = $e->getMessage(); }
+    cache_put('goescod', $c);
+  }
+  return ($c['cloud'] ?? null) !== null && $now - ($c['at'] ?? 0) <= COD_CFG['maxAgeMin'] * 60000 ? ['cloud' => $c['cloud'], 'thick' => $c['thick'], 'at' => gmdate('c', intdiv($c['at'], 1000))] : null;
 }
 // Antigüedad y texto se calculan al usarlo (el dato queda guardado unos minutos)
 function sat_fresh(?array $s): ?array {
@@ -127,7 +166,7 @@ function sat_fresh(?array $s): ?array {
   if (empty($s['ok'])) return $s;
   $age = (int)round((time() - strtotime($s['at'])) / 60);
   if ($age > SAT['maxAgeMin']) return array_merge($s, ['ok' => false, 'error' => "la última imagen del satélite es de hace $age min"]);
-  return array_merge($s, ['detail' => sat_detail($s, $age)]);
+  return array_merge($s, ['detail' => sat_detail($s, $age) . (!empty($s['cod']) ? " · espesor de nubes: {$s['cod']['cloud']} % del cielo tapado ({$s['cod']['thick']} % con nubes gruesas)" : '')]);
 }
 function sat_dry($sat): bool { return !empty($sat['ok']) && !empty($sat['clear']) && !(($sat['stormKm'] ?? null) !== null && $sat['stormKm'] <= 25); }
 function sat_wet($sat): bool { return !empty($sat['ok']) && !empty($sat['storm']); }

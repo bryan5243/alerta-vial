@@ -785,9 +785,12 @@ const SAT_CLOUD_MAX = 60;
 function metar_cloud($metar) { if (empty($metar['ok']) || ($metar['cloud'] ?? null) === null) return null; $t = !empty($metar['at']) ? strtotime($metar['at']) : false; return $t && time() - $t > 5400 ? null : $metar['cloud']; }
 // Con nubes de tormenta sobre la ciudad (cimas muy altas y gruesas) el satélite sí puede decir "nublado"
 function sat_cloud($sat) { return !empty($sat['ok']) && ($sat['cloudShare'] ?? null) !== null ? (!empty($sat['storm']) ? $sat['cloudShare'] : min($sat['cloudShare'], SAT_CLOUD_MAX)) : null; }
-function cloud_from($metar, $sat) { return metar_cloud($metar) !== null ? 'aeropuerto' : (sat_cloud($sat) !== null && sat_cloud($sat) >= 40 ? 'satélite' : null); }
+// De día, el espesor de las nubes del satélite (cada 10 min) manda sobre el reporte del aeropuerto (cada hora): sabe si el sol pasa
+function cod_cloud_of($sat) { if (empty($sat['ok']) || ($sat['cod']['cloud'] ?? null) === null) return null; $t = strtotime($sat['cod']['at'] ?? ''); return $t && time() - $t > 1800 ? null : $sat['cod']['cloud']; }
+function cloud_from($metar, $sat) { return cod_cloud_of($sat) !== null ? 'satélite' : (metar_cloud($metar) !== null ? 'aeropuerto' : (sat_cloud($sat) !== null && sat_cloud($sat) >= 40 ? 'satélite' : null)); }
 function cloud_now($base, $owm, $metar, $sat, $intensity) {
-  $m = metar_cloud($metar); $st = sat_cloud($sat); $rain = $intensity ? 95 : 0;
+  $m = metar_cloud($metar); $st = sat_cloud($sat); $cd = cod_cloud_of($sat); $rain = $intensity ? 95 : 0;
+  if ($cd !== null) return max($cd, $rain);
   if ($m !== null) return max($m, !empty($sat['ok']) && !empty($sat['storm']) ? ($st ?? 0) : 0, $rain); // el aeropuerto ve el cielo desde abajo: manda él
   if ($st !== null && $st >= 40) return max($st, $rain);
   return max($base['cloudCover'] ?? 0, $owm['cloudCover'] ?? 0, $rain);
