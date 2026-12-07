@@ -171,8 +171,9 @@ function metar_air(string $body): array {
   // Nubes que ve el aeropuerto: FEW 1–2/8, SCT 3–4/8, BKN 5–7/8, OVC 8/8 (VV = cielo tapado por niebla). CAVOK/NSC/SKC = sin nubes.
   $OK = ['FEW' => 15, 'SCT' => 35, 'BKN' => 75, 'OVC' => 100, 'VV' => 100];
   foreach (preg_split('/\s+/', $body) as $g) {
+    // Nubes medias (base 5 000–9 900 pies, p. ej. BKN080): el sol suele pasar entre ellas, cuentan como mucho como "parcial" (7-dic-2026)
     // Nubes altas (base ≥ 10 000 pies, cirros): son finas y dejan pasar el sol, cuentan como mucho como "parcial"
-    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 100 ? min($OK[$c[1]], 30) : $OK[$c[1]]);
+    if (preg_match('#^(FEW|SCT|BKN|OVC|VV)(\d{3}|///)#', $g, $c)) $out['cloud'] = max($out['cloud'] ?? 0, $c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 100 ? min($OK[$c[1]], 30) : ($c[1] !== 'VV' && ctype_digit($c[2]) && (int)$c[2] >= 50 ? min($OK[$c[1]], 55) : $OK[$c[1]]));
     elseif (preg_match('/^(CAVOK|NSC|SKC|CLR|NCD)$/', $g)) $out['cloud'] = $out['cloud'] ?? 0;
   }
   return $out;
