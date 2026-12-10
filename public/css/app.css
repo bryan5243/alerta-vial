@@ -852,3 +852,12 @@ body:has(#sheet-bg.open) .install,body:has(#sheet-bg.open) .push-tip,body:has(#p
 .obs-card.flash{animation:obsFlash 2.4s ease-out}
 @keyframes obsFlash{0%,40%{box-shadow:0 0 0 4px var(--amarillo,#F5A623)}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.obs-card.flash{animation:none;box-shadow:0 0 0 3px var(--amarillo,#F5A623)}}
+
+/* Lluvia en la parte alta (El Guayabo, Ducupalta): prevención, en amarillo */
+.ol-card.ol-upland{--ol:#8A6400;--ol-bg:var(--amarilla-soft,#FCF1D6);--ol-line:#EBCB75}
+.ol-tag.ol-upland{background:var(--amarilla,#D99A00)}
+.pin.prev{background:var(--amarilla,#D99A00)}
+.wx-upland{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--amarilla-soft,#FCF1D6);border:1px solid #EBCB75;color:#5C4300;font-size:.82rem;line-height:1.4}
+.wx-upland svg{flex:none;width:22px;height:22px;fill:none;stroke:#8A6400;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.wx-upland b{display:block;color:#5C4300}
+.wx-upland small{display:block;color:#7A6020;margin-top:2px}
