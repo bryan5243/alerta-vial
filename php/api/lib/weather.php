@@ -568,6 +568,13 @@ function combine(array $remote, array $extra = []): array {
     $w['stationRain'] = $stRain;
     foreach ($w['hourly'] as $i => $h) { if ($i >= 4) break; if (($h['probability'] ?? 0) < STATION_PROB) { unset($h['estimated']); $w['hourly'][$i] = array_merge($h, ['fc' => $h['fc'] ?? $h['probability'], 'probability' => STATION_PROB, 'byStation' => true]); } }
   }
+  // Lluvia en la parte alta (pedido del 10-dic-2026): qué estaciones de arriba (El Guayabo, Ducupalta) registran lluvia y cuánto,
+  // para mostrarlo aparte. uplandOnly = la única lluvia es la de arriba: el mapa la muestra como prevención (puntos en amarillo).
+  $upl = array_values(array_filter($stations, fn($x) => !empty($x['ok']) && !empty($x['wet']) && in_array($x['id'] ?? '', ['estacion', 'estacion2'], true) && empty($x['picked'])));
+  if ($upl) {
+    $w['uplandRain'] = array_map(fn($x) => ['name' => preg_match('/Estación (.+?) \(/u', $x['name'] ?? '', $mm) ? $mm[1] : ($x['name'] ?? ''), 'mmh' => r1(($x['stepMin'] ?? 60) < 60 ? ($x['rain15m'] ?? 0) * 4 : ($x['lastMm'] ?? 0)), 'mm3h' => $x['rain3h'] ?? null], $upl);
+    $w['uplandOnly'] = !$intensity || !empty($top['upland']);
+  }
   if ($w['hourly']) {
     $w['probNext3h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 0, 4)));
     $w['maxProbability24h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 1, 24)) ?: [0]);
@@ -693,6 +700,11 @@ function outlook_of(array $w, array $okM, $metar, int $need, bool $radarDry = fa
   $text = $level === 'lloviendo' ? 'Revisa las calles inundadas y las vías alternas antes de salir.'
     : ($level === 'calma' ? 'No hay una probabilidad alta de lluvia (' . NOTICE_PROB . ' % o más) en las próximas 6 horas.'
     : 'Ahora no llueve, pero es probable un aguacero' . ($fromNow ? ' en cualquier momento de esta hora' : ($from ? ' desde las ' . substr($from, 11, 5) . ', aproximadamente' : '')) . '. Lleva paraguas y evita las calles que suelen inundarse.');
+  if (!empty($w['uplandOnly']) && $level !== 'calma') {
+    $n = count($w['uplandRain']); $st = implode(' y ', array_map(fn($u) => $u['name'] . ($u['mmh'] >= 0.1 ? ' (' . str_replace('.', ',', (string)$u['mmh']) . ' mm/h)' : ''), $w['uplandRain']));
+    return ['level' => $level, 'score' => $score, 'title' => 'Llueve en la parte alta', 'upland' => true, 'from' => $from, 'fromNow' => $fromNow, 'peak' => $peak, 'min' => NOTICE_PROB, 'reasons' => $reasons,
+      'text' => ($n > 1 ? 'Las estaciones ' : 'La estación ') . $st . ($n > 1 ? ' registran' : ' registra') . ' lluvia. En el centro todavía no se mide lluvia: es una alerta de prevención. Los ríos pueden crecer y la lluvia puede bajar a la ciudad; evita las orillas y las calles que suelen inundarse.'];
+  }
   return ['level' => $level, 'score' => $score, 'title' => $title, 'text' => $text, 'reasons' => $level === 'calma' ? [] : $reasons, 'from' => $from, 'fromNow' => $fromNow, 'peak' => $peak, 'min' => NOTICE_PROB];
 }
 
