@@ -6,6 +6,7 @@
 //  · World Weather Online (wttr.in): respaldo y probabilidad de tormenta eléctrica
 //  · OpenWeatherMap (opcional) y lo que marca el equipo en el panel
 // Los pronósticos solos no confirman lluvia: hace falta radar o aeropuerto (o varios modelos de acuerdo).
+const UPLAND_HEAVY = ['mmh' => 2.5, 'mm3h' => 10];
 const AV_TTL = 300000, OM_TTL = 600000, OM_BLOCK = 900000, OM_STALE = 3600000, MIN_MM = 0.5, WET_MM = 0.1, NOTICE_PROB = 80, STATION_PROB = 85, FC_MAX_PROB = 90, NOW_DRY_PROB = 20, ECHO_R = 40;
 // Corrección de las próximas horas con el radar y con los aciertos recientes de los modelos (igual que en Node)
 const NOWCAST = ['h1Clear' => 35, 'h1Far' => 50, 'h2Clear' => 60, 'near1' => 25, 'near2' => 45, 'bustProb' => 70];
@@ -575,6 +576,16 @@ function combine(array $remote, array $extra = []): array {
     $w['uplandRain'] = array_map(fn($x) => ['name' => preg_match('/Estación (.+?) \(/u', $x['name'] ?? '', $mm) ? $mm[1] : ($x['name'] ?? ''), 'mmh' => r1(($x['stepMin'] ?? 60) < 60 ? ($x['rain15m'] ?? 0) * 4 : ($x['lastMm'] ?? 0)), 'mm3h' => $x['rain3h'] ?? null], $upl);
     $w['uplandOnly'] = !$intensity || !empty($top['upland']);
   }
+  // Lluvia fuerte en la parte alta (pedido del 10-dic-2026): aunque en el centro llueva poco o nada, la crecida de los ríos
+  // deja calles intransitables. Con ≥ 2,5 mm/h ahora o ≥ 10 mm en 3 h en El Guayabo o Ducupalta, el semáforo queda al menos en
+  // amarillo (precaución). Por el acumulado de 3 h sigue en amarillo un rato después de que para arriba.
+  $heavy = [];
+  foreach ($stations as $x) {
+    if (empty($x['ok']) || !in_array($x['id'] ?? '', ['estacion', 'estacion2'], true) || !empty($x['picked'])) continue;
+    $u = ['name' => preg_match('/Estación (.+?) \(/u', $x['name'] ?? '', $mm) ? $mm[1] : ($x['name'] ?? ''), 'mmh' => !empty($x['wet']) ? r1(($x['stepMin'] ?? 60) < 60 ? ($x['rain15m'] ?? 0) * 4 : ($x['lastMm'] ?? 0)) : 0, 'mm3h' => (float)($x['rain3h'] ?? 0)];
+    if ($u['mmh'] >= UPLAND_HEAVY['mmh'] || $u['mm3h'] >= UPLAND_HEAVY['mm3h']) $heavy[] = $u;
+  }
+  if ($heavy) { $w['uplandHeavy'] = true; $w['uplandHeavyWhy'] = 'lluvia fuerte en la parte alta (' . implode(', ', array_map(fn($u) => $u['name'] . ': ' . ($u['mmh'] >= UPLAND_HEAVY['mmh'] ? str_replace('.', ',', (string)$u['mmh']) . ' mm/h' : str_replace('.', ',', (string)r1($u['mm3h'])) . ' mm en 3 h'), $heavy)) . '): puede crecer el río'; }
   if ($w['hourly']) {
     $w['probNext3h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 0, 4)));
     $w['maxProbability24h'] = max(array_map(fn($h) => $h['probability'], array_slice($w['hourly'], 1, 24)) ?: [0]);
@@ -901,6 +912,12 @@ function level_from_weather(array $w, array $cfg): string { return level_why($w,
 // El mismo cálculo con el motivo en palabras. Con lluvia leve ya no se queda en roja por lo que cayó antes: baja a naranja.
 function mm_txt(float $x): string { return str_replace('.', ',', (string)(round($x * 10) / 10)) . ' mm'; }
 function level_why(array $w, array $cfg): array {
+  $r = level_why_city($w, $cfg);
+  // Precaución por lluvia fuerte en la parte alta: como mínimo amarillo
+  if (!empty($w['ok']) && !empty($w['uplandHeavy']) && $r['level'] === 'normal') return ['level' => 'amarilla', 'why' => $w['uplandHeavyWhy'], 'upland' => true];
+  return $r;
+}
+function level_why_city(array $w, array $cfg): array {
   if (empty($w['ok'])) return ['level' => 'normal', 'why' => ''];
   $t = (float)($cfg['rainThresholdMm'] ?? 2.4) ?: 2.4; $t3 = (float)($cfg['rainThresholdMm3h'] ?? 7) ?: 7; $i = min(3, (int)($w['intensity'] ?? 0));
   $p3 = $w['rainPast3h'] ?? 0; $p6 = $w['rainPast6h'] ?? 0; $p12 = $w['rainPast12h'] ?? 0; $wet = $w['wetHours'] ?? 0; $now = $w['rainNow'] ?? 0;

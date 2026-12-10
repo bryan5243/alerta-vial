@@ -116,7 +116,7 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
   $msgs = [];
   $first = ($L['init'] ?? false) !== true; $L['init'] = true;
   $lv = LV[$st['effective']] ?? 0; $prev = $L['level'] ?? 0;
-  if (!$first && $lv > $prev && $lv >= 1) $msgs['level'] = ['title' => $pre . $NAME[$st['effective']] . ' en Santa Rosa', 'body' => $levelMessage ?: 'Revisa el mapa para ver las calles afectadas.', 'tag' => 'nivel', 'level' => $st['effective']];
+  if (!$first && $lv > $prev && $lv >= 1) $upH = !empty($w['uplandHeavy']) && empty($w['intensity']); $msgs['level'] = ['title' => $pre . ($upH ? 'Precaución: lluvia fuerte en la parte alta' : $NAME[$st['effective']] . ' en Santa Rosa'), 'body' => $upH ? 'Puede crecer el río y las calles bajas pueden quedar intransitables. Evita las orillas y revisa el mapa antes de salir.' : ($levelMessage ?: 'Revisa el mapa para ver las calles afectadas.'), 'tag' => 'nivel', 'level' => $st['effective']];
   $L['level'] = $lv;
   if (!$first && $storm && empty($L['storm']) && $can('storm')) $msgs['storm'] = ['title' => $pre . 'Tormenta en la zona', 'body' => 'Hay tormenta o se prevé en las próximas horas. Evita ríos, canales y calles bajas.', 'tag' => 'tormenta', 'level' => 'naranja'];
   $L['storm'] = $storm;
