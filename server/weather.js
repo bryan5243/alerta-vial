@@ -623,6 +623,13 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
     w.uplandRain = upl.map(x => ({ name: (/Estación (.+?) \(/.exec(x.name || '') || [])[1] || x.name, mmh: r1(x.stepMin < 60 ? (x.rain15m || 0) * 4 : (x.lastMm || 0)), mm3h: x.rain3h ?? null }));
     w.uplandOnly = !intensity || !!top?.upland;
   }
+  // Lluvia fuerte en la parte alta (pedido del 10-dic-2026): aunque en el centro llueva poco o nada, la crecida de los ríos
+  // deja calles intransitables. Con ≥ 2,5 mm/h ahora o ≥ 10 mm en 3 h en El Guayabo o Ducupalta, el semáforo queda al menos en
+  // amarillo (precaución). Por el acumulado de 3 h sigue en amarillo un rato después de que para arriba.
+  const heavy = stations.filter(x => x?.ok && ['estacion', 'estacion2'].includes(x.id) && !x.picked)
+    .map(x => ({ name: (/Estación (.+?) \(/.exec(x.name || '') || [])[1] || x.name, mmh: x.wet ? r1(x.stepMin < 60 ? (x.rain15m || 0) * 4 : (x.lastMm || 0)) : 0, mm3h: x.rain3h || 0 }))
+    .filter(u => u.mmh >= UPLAND_HEAVY.mmh || u.mm3h >= UPLAND_HEAVY.mm3h);
+  if (heavy.length) { w.uplandHeavy = true; w.uplandHeavyWhy = `lluvia fuerte en la parte alta (${heavy.map(u => `${u.name}: ${u.mmh >= UPLAND_HEAVY.mmh ? `${String(u.mmh).replace('.', ',')} mm/h` : `${String(r1(u.mm3h)).replace('.', ',')} mm en 3 h`}`).join(', ')}): puede crecer el río`; }
   // Probabilidad de lluvia: la de la hora en curso y las 3 siguientes, y la mayor de las próximas 24 h
   if (w.hourly.length) {
     w.probNext3h = Math.max(...w.hourly.slice(0, 4).map(h => h.probability));
@@ -742,7 +749,7 @@ export function dayParts(hourly) {
 // Aviso de lluvia probable (no cambia el semáforo). Solo se publica si en alguna de las próximas 6 horas la
 // probabilidad llega a NOTICE_PROB (80 %): con menos, el aviso se cae a "calma" aunque haya otras señales,
 // porque avisar de una lluvia que no llega confunde a la gente. Las demás señales solo explican el aviso.
-export const NOTICE_PROB = 80, STATION_PROB = 85;
+export const NOTICE_PROB = 80, STATION_PROB = 85, UPLAND_HEAVY = { mmh: 2.5, mm3h: 10 };
 function outlookOf(w, { okM, metar, need, base, radarDry }) {
   const reasons = []; let score = 0;
   // Para la hora en curso manda el radar: si no ve nada sobre la ciudad ni cerca, el pronóstico de "esta hora" ya falló
@@ -1001,6 +1008,12 @@ export function levelFromWeather(w, cfg) { return levelWhy(w, cfg).level; }
 // El mismo cálculo, con el motivo en palabras (se muestra en el mapa para que se entienda por qué está en ese color)
 const mmTxt = x => `${String(Math.round(x * 10) / 10).replace('.', ',')} mm`;
 export function levelWhy(w, cfg) {
+  const r = levelWhyCity(w, cfg);
+  // Precaución por lluvia fuerte en la parte alta: como mínimo amarillo
+  if (w.ok && w.uplandHeavy && r.level === 'normal') return { level: 'amarilla', why: w.uplandHeavyWhy, upland: true };
+  return r;
+}
+function levelWhyCity(w, cfg) {
   if (!w.ok) return { level: 'normal', why: '' };
   const t = +cfg.rainThresholdMm || 2.4, t3 = +cfg.rainThresholdMm3h || 7, i = Math.min(3, w.intensity || 0);
   // Lo que inunda las calles no es solo la intensidad de ahora, sino cuánta agua cayó y por cuánto tiempo:

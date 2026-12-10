@@ -74,7 +74,7 @@ export async function checkAndNotify(st, { levelMessage, simulated } = {}) {
   // 1) Nivel de alerta que sube
   const first = L.init !== true; L.init = true;
   const lv = LV[st.effective] ?? 0, prev = L.level ?? 0;
-  if (!first && lv > prev && lv >= 1) await fire('level', { title: `${pre}${NAME[st.effective]} en Santa Rosa`, body: levelMessage || 'Revisa el mapa para ver las calles afectadas.', tag: 'nivel', level: st.effective });
+  if (!first && lv > prev && lv >= 1) await fire('level', { title: w.uplandHeavy && !w.intensity ? `${pre}Precaución: lluvia fuerte en la parte alta` : `${pre}${NAME[st.effective]} en Santa Rosa`, body: w.uplandHeavy && !w.intensity ? 'Puede crecer el río y las calles bajas pueden quedar intransitables. Evita las orillas y revisa el mapa antes de salir.' : levelMessage || 'Revisa el mapa para ver las calles afectadas.', tag: 'nivel', level: st.effective });
   L.level = lv;
   // 2) Tormenta
   if (!first && storm && !L.storm && can('storm')) await fire('storm', { title: `${pre}Tormenta en la zona`, body: 'Hay tormenta o se prevé en las próximas horas. Evita ríos, canales y calles bajas.', tag: 'tormenta', level: 'naranja' });
