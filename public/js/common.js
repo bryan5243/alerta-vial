@@ -90,7 +90,9 @@ const tone = p => (p >= 80 ? ' hi' : p >= 50 ? ' mid' : '');
 export function rainHours(w) {
   const hrs = (w.hourly || []).slice(0, 12).filter(h => h?.time);
   if (hrs.length < 3) return '';
-  return `<div class="wx-hours"><div class="wx-hours-h"><span class="wx-hours-t">Lluvia por horas</span><span class="wx-hours-k">% de probabilidad · mm</span></div>
+  // Lluvia en la parte alta: se dice aparte, con lo que mide cada estación (no es lluvia en el centro)
+  const up = (w.uplandRain || []).length ? `<div class="wx-upland" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 20 6-10 4 6 3-4 5 8z"/><path d="M14 4v3M11 5v2M17 5v2"/></svg><span><b>Llueve en la parte alta</b>${w.uplandRain.map(u => `${esc(u.name)}${u.mmh >= .1 ? ` · ${dec(u.mmh)} mm/h` : ''}${u.mm3h ? ` · ${dec(u.mm3h)} mm en 3 h` : ''}`).join(' &nbsp;|&nbsp; ')}<small>${w.uplandOnly ? 'En el centro todavía no se mide lluvia. Es prevención: los ríos pueden crecer.' : 'También llueve en la ciudad.'}</small></span></div>` : '';
+  return `<div class="wx-hours"><div class="wx-hours-h"><span class="wx-hours-t">Lluvia por horas</span><span class="wx-hours-k">% de probabilidad · mm</span></div>${up}
     <div class="wx-hours-g" role="list" tabindex="0" aria-label="Probabilidad de lluvia de las próximas ${hrs.length} horas">${hrs.map((h, i) => {
     const p = h.probability == null ? null : Math.max(0, Math.min(100, Math.round(h.probability))), mm = h.precipitation ?? 0, t = i ? `${h.time.slice(11, 13)} h` : 'Ahora';
     return `<div class="wh${tone(p)}${i ? '' : ' now'}" role="listitem" aria-label="${t}: ${p == null ? 'sin dato' : `${p} %`}${mm >= .1 ? `, ${dec(mm)} mm` : ''}"><span class="wh-p">${p == null ? '–' : `${p}%`}</span><span class="wh-bar"><i style="height:${Math.max(4, p ?? 0)}%"></i></span><span class="wh-mm${mm >= .1 ? '' : ' z'}">${mm >= .1 ? dec(mm) : '0'}</span><span class="wh-t">${t}</span></div>`;

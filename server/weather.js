@@ -616,6 +616,13 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
     w.stationRain = stRain;
     w.hourly = w.hourly.map((h, i) => i < 4 && (h.probability ?? 0) < STATION_PROB ? { ...h, fc: h.fc ?? h.probability, probability: STATION_PROB, byStation: true, estimated: undefined } : h);
   }
+  // Lluvia en la parte alta (pedido del 10-dic-2026): qué estaciones de arriba (El Guayabo, Ducupalta) registran lluvia y cuánto,
+  // para mostrarlo aparte. uplandOnly = la única lluvia es la de arriba: el mapa la muestra como prevención (puntos en amarillo).
+  const upl = stations.filter(x => x?.ok && x.wet && ['estacion', 'estacion2'].includes(x.id) && !x.picked);
+  if (upl.length) {
+    w.uplandRain = upl.map(x => ({ name: (/Estación (.+?) \(/.exec(x.name || '') || [])[1] || x.name, mmh: r1(x.stepMin < 60 ? (x.rain15m || 0) * 4 : (x.lastMm || 0)), mm3h: x.rain3h ?? null }));
+    w.uplandOnly = !intensity || !!top?.upland;
+  }
   // Probabilidad de lluvia: la de la hora en curso y las 3 siguientes, y la mayor de las próximas 24 h
   if (w.hourly.length) {
     w.probNext3h = Math.max(...w.hourly.slice(0, 4).map(h => h.probability));
@@ -764,6 +771,11 @@ function outlookOf(w, { okM, metar, need, base, radarDry }) {
   const text = level === 'lloviendo' ? 'Revisa las calles inundadas y las vías alternas antes de salir.'
     : level === 'calma' ? `No hay una probabilidad alta de lluvia (${NOTICE_PROB} % o más) en las próximas 6 horas.`
     : `Ahora no llueve, pero es probable un aguacero${fromNow ? ' en cualquier momento de esta hora' : from ? ` desde las ${from.slice(11, 16)}, aproximadamente` : ''}. Lleva paraguas y evita las calles que suelen inundarse.`;
+  if (w.uplandOnly && level !== 'calma') {
+    const st = w.uplandRain.map(u => `${u.name}${u.mmh >= 0.1 ? ` (${String(u.mmh).replace('.', ',')} mm/h)` : ''}`).join(' y ');
+    return { level, score, title: 'Llueve en la parte alta', upland: true, from, fromNow, peak, min: NOTICE_PROB, reasons,
+      text: `${w.uplandRain.length > 1 ? 'Las estaciones' : 'La estación'} ${st} ${w.uplandRain.length > 1 ? 'registran' : 'registra'} lluvia. En el centro todavía no se mide lluvia: es una alerta de prevención. Los ríos pueden crecer y la lluvia puede bajar a la ciudad; evita las orillas y las calles que suelen inundarse.` };
+  }
   return { level, score, title, text, reasons: level === 'calma' ? [] : reasons, from, fromNow, peak, min: NOTICE_PROB };
 }
 

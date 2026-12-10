@@ -296,7 +296,7 @@ async function googleMap({ el, center, zoom, googleKey }) {
   const map = new g.Map(el, { center, zoom, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false });
   let items = [], radar = null, sat = null, clickCb = null, info = new g.InfoWindow();
   map.addListener('click', e => clickCb && clickCb({ lat: e.latLng.lat(), lng: e.latLng.lng() }));
-  const svgPin = (cls) => ({ path: 'M12 0C6.5 0 2 4.5 2 10c0 7 10 18 10 18s10-11 10-18C22 4.5 17.5 0 12 0z', fillColor: cls.includes('alta') || cls.includes('inundacion') ? '#C62E2E' : cls.includes('media') || cls.includes('riesgo') ? '#E36A17' : cls.includes('report') ? '#6B4DD6' : '#0B6E99', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, scale: 1.3, anchor: new g.Point(12, 28) });
+  const svgPin = (cls) => ({ path: 'M12 0C6.5 0 2 4.5 2 10c0 7 10 18 10 18s10-11 10-18C22 4.5 17.5 0 12 0z', fillColor: cls.includes('prev') ? '#D99A00' : cls.includes('alta') || cls.includes('inundacion') ? '#C62E2E' : cls.includes('media') || cls.includes('riesgo') ? '#E36A17' : cls.includes('report') ? '#6B4DD6' : '#0B6E99', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, scale: 1.3, anchor: new g.Point(12, 28) });
   return {
     provider: 'google', raw: map,
     addMarker({ lat, lng, cls, popup, onClick }) {

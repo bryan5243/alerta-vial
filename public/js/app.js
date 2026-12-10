@@ -72,7 +72,7 @@ function applySky(w) {
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 function outlookCard(o) {
   if (!o || !['atencion', 'probable'].includes(o.level)) return '';
-  return `<div class="ol-card ol-${o.level}" role="status">
+  return `<div class="ol-card ol-${o.upland ? 'upland' : o.level}" role="status">
     <span class="ol-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1-.5-8A6 6 0 0 1 18 8a3.5 3.5 0 0 1 0 7"/></svg><i></i><i></i><i></i></span>
     <div class="ol-tx"><b>${esc(o.title)}</b><p>${esc(o.text)}</p>${o.reasons?.length ? `<ul>${o.reasons.map(r => `<li>${esc(cap(r))}</li>`).join('')}</ul>` : ''}</div></div>`;
 }
@@ -152,11 +152,12 @@ function renderWx(w) {
   const i = w.intensity || 0, ic = skyIcon(w);
   chip.hidden = false; chip.className = `wx-chip i${i} sky-${skyOf(w)}`;
   const extra = w.rainNow > 0 ? `<span>${dec(w.rainNow)} mm/h</span>` : w.probNext3h >= 80 ? `<span>${w.probNext3h}% en 3 h</span>` : '';
-  const ol = !i && ['atencion', 'probable'].includes(w.outlook?.level) ? `<span class="ol-tag ol-${w.outlook.level}">${w.outlook.level === 'probable' ? 'Lluvia probable' : 'Podría llover'}${w.outlook.from && !w.outlook.fromNow ? ` ${w.outlook.from.slice(11, 16)}` : ''}</span>` : '';
+  const ol = !i && w.outlook?.upland ? '<span class="ol-tag ol-upland">Lluvia en la parte alta</span>'
+    : !i && ['atencion', 'probable'].includes(w.outlook?.level) ? `<span class="ol-tag ol-${w.outlook.level}">${w.outlook.level === 'probable' ? 'Lluvia probable' : 'Podría llover'}${w.outlook.from && !w.outlook.fromNow ? ` ${w.outlook.from.slice(11, 16)}` : ''}</span>` : '';
   const th = !i && ['moderada', 'alta'].includes(w.thunder?.level) ? `<span class="ol-tag ol-probable">Tormenta ${w.thunder.prob} %</span>` : '';
   const uv = ol || th || (!i && uvOn(w) && w.sun.uvIndex >= 3 ? `<span class="uv-tag uv-${w.sun.uv.key}">UV ${dec(w.sun.uvIndex)}</span>` : '');
   // aviso una sola vez cuando la lluvia pasa a "probable"
-  if (!i && w.outlook?.level === 'probable') { const k = `av_ol_${w.outlook.from || ''}`; try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); toast(`Lluvia probable${w.outlook.fromNow ? ' en cualquier momento' : w.outlook.from ? ` desde las ${w.outlook.from.slice(11, 16)}` : ' en las próximas horas'}. Lleva paraguas.`); } } catch {} }
+  if (!i && w.outlook?.level === 'probable' && !w.outlook.upland) { const k = `av_ol_${w.outlook.from || ''}`; try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); toast(`Lluvia probable${w.outlook.fromNow ? ' en cualquier momento' : w.outlook.from ? ` desde las ${w.outlook.from.slice(11, 16)}` : ' en las próximas horas'}. Lleva paraguas.`); } } catch {} }
   chip.innerHTML = `<span class="wx-ic">${WX_IC[ic]}</span><b>${esc(w.condition || 'Clima')}</b>${w.temperature != null && !i ? `<span>${Math.round(w.temperature)}°C</span>` : ''}${ol ? '' : extra}${uv}${w.simulated ? '<em>prueba</em>' : ''}<u aria-hidden="true">${wxFx.enabled ? 'efectos' : 'sin efectos'}</u>`;
   chip.title = `${w.decidedBy ? `Lo detectó: ${w.decidedBy}` : `Fuente: ${w.source}`} · dato de las ${wxTime(w.observedAt)} · toca para mostrar u ocultar el clima sobre el mapa`;
 }
@@ -410,7 +411,7 @@ function render(reports) {
   renderGlance(nFlood);
   // La primera vez: si hay calles inundadas se abre esa pestaña; si no, el resumen
   if (!render.started && (render.started = true) && nFlood && config.features?.streets !== false) document.querySelector('.tab[data-tab="streets"]')?.click();
-  const olv = !weather.intensity && ['atencion', 'probable'].includes(weather.outlook?.level) ? (weather.outlook.level === 'probable' ? 'Lluvia probable' : 'Podría llover') : '';
+  const olv = !weather.intensity && weather.outlook?.upland ? 'Lluvia en la parte alta' : !weather.intensity && ['atencion', 'probable'].includes(weather.outlook?.level) ? (weather.outlook.level === 'probable' ? 'Lluvia probable' : 'Podría llover') : '';
   $('#peek-t').textContent = `${nFlood ? `${nFlood} ${nFlood === 1 ? 'calle inundada' : 'calles inundadas'}` : olv || 'Sin calles inundadas'} · ${state.routes.length} ${state.routes.length === 1 ? 'vía alterna' : 'vías alternas'}`;
   $('#list-rivers').innerHTML = (rivers.length || zones.length || overflows.length) ? [
     ...overflows.map(o => `<button class="item" data-kind="overflows" data-id="${o.id}"><span class="dot roja" style="margin-top:6px"></span>
@@ -450,7 +451,10 @@ function render(reports) {
   for (const z of state.zones || []) shapes.zones.set(z.id, map.addPolygon({ coords: z.coords, severity: z.severity, popup: `<b>${esc(z.name)}</b><br>Zona de desborde · ${ZSEV[z.severity]}${z.depthCm ? ` · ~${z.depthCm} cm` : ''}<br><span style="color:#5A6B7D">${esc(z.note || '')}</span>` }));
   for (const r of state.rivers || []) shapes.rivers.set(r.id, map.addPolyline({ coords: r.coords, status: 'rio_' + r.status, flow: 'river', weight: 9, popup: `<b>${esc(r.name)}</b><br>${RIVER[r.status]}<br><span style="color:#5A6B7D">${esc(r.note || '')}</span>` }));
   syncRoutes();
-  for (const p of state.points) map.addMarker({ lat: p.lat, lng: p.lng, cls: p.severity, icon: p.type, pulse: p.severity === 'alta', popup: `<b>${esc(p.name)}</b><br><span class="chip ${p.severity === 'alta' ? 'roja' : p.severity === 'media' ? 'naranja' : 'accent'}">${PTYPE[p.type]} · ${SEV[p.severity]}</span><br>${p.photo ? `<img src="${esc(p.photo)}" alt="Foto del lugar" style="width:100%;max-width:220px;border-radius:8px;margin:6px 0;display:block">` : ''}${p.access ? `${accessHtml(p.access, { small: true })}` : ''}${esc((p.access ? (p.description || '').replace(/^[^.]*\(según el reporte ciudadano\)\.\s*/, '') : p.description) || '')}` });
+  // Lluvia solo en la parte alta (pedido del 10-dic-2026): los puntos críticos se muestran en amarillo, como prevención,
+  // salvo los confirmados por un reporte con foto (hold), que sí están inundados
+  const prevMode = !!state.weather?.uplandOnly;
+  for (const p of state.points) { const pv = prevMode && !p.hold; map.addMarker({ lat: p.lat, lng: p.lng, cls: pv ? 'prev' : p.severity, icon: p.type, pulse: !pv && p.severity === 'alta', popup: `<b>${esc(p.name)}</b><br><span class="chip ${pv ? 'amarilla' : p.severity === 'alta' ? 'roja' : p.severity === 'media' ? 'naranja' : 'accent'}">${PTYPE[p.type]} · ${pv ? 'Prevención: llueve en la parte alta' : SEV[p.severity]}</span><br>${p.photo ? `<img src="${esc(p.photo)}" alt="Foto del lugar" style="width:100%;max-width:220px;border-radius:8px;margin:6px 0;display:block">` : ''}${p.access ? `${accessHtml(p.access, { small: true })}` : ''}${esc((p.access ? (p.description || '').replace(/^[^.]*\(según el reporte ciudadano\)\.\s*/, '') : p.description) || '')}` }); }
   shapes.overflows = new Map();
   for (const o of overflows) shapes.overflows.set(o.id, map.addOverflow({ lat: o.lat, lng: o.lng, iconSvg: ICON.wave,
     popup: `<b>Desborde de río</b><br>${esc(o.street || '')}<br>${esc(o.description)}<br><span style="color:#5A6B7D">Reportado ${ago(o.createdAt)} · verificado por EMOVTT</span>` }));
