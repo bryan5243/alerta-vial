@@ -861,3 +861,4 @@ body:has(#sheet-bg.open) .install,body:has(#sheet-bg.open) .push-tip,body:has(#p
 .wx-upland svg{flex:none;width:22px;height:22px;fill:none;stroke:#8A6400;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
 .wx-upland b{display:block;color:#5C4300}
 .wx-upland small{display:block;color:#7A6020;margin-top:2px}
+.legal-link{margin:18px 2px 6px;font-size:.8rem;text-align:center}.legal-link a{color:var(--muted,#5b6478);text-decoration:underline;text-underline-offset:2px}

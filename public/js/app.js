@@ -373,7 +373,7 @@ function render(reports) {
   const overflows = reports.filter(r => r.type === 'desborde');
   state.overflows = overflows;
   $('#city').textContent = `${config.city} · ${config.features?.routes === false ? 'calles inundadas y alertas' : 'calles inundadas y vías alternas'}`;
-  $('#updated').textContent = `Actualizado ${ago(alert.updatedAt)} · ${alert.mode === 'auto' ? 'modo automático por clima' : 'activada manualmente'}`;
+  $('#updated').textContent = `Clima revisado ${ago(weather?.checkedAt || alert.updatedAt)} · ${alert.mode === 'auto' ? 'modo automático por clima' : 'activada manualmente'}`;
 
   // Banda de nivel
   const lvl = alert.effective; const band = $('#band');
