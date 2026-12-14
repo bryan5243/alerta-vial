@@ -27,6 +27,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 
 const app = express();
 app.set('trust proxy', 1); // detrás del proxy de Render/cPanel: IP real para el límite de reportes
+app.use((req, res, next) => { // cabeceras de seguridad (las mismas que el .htaccess de cPanel)
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()' });
+  if (req.secure || req.get('x-forwarded-proto') === 'https') res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
 app.use(express.json({ limit: '25mb' })); // capas GeoJSON pueden ser grandes
 // no-cache: el navegador revalida siempre (usa ETag), así nadie se queda con archivos viejos tras una actualización
 app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, f) => { if (/\.(html|js|css|webmanifest)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
