@@ -381,7 +381,10 @@ function render(reports) {
   $('#band-icon').innerHTML = lvl === 'normal' ? ICON.check : ICON.warn;
   const nx = alert.stepdown?.steps?.[0];
   $('#band-label').textContent = LEVELS[lvl] + (nx ? ` · baja a ${nx.level === 'normal' ? 'verde' : nx.level} ≈ ${hm(nx.at)}` : '');
-  const lvlMsg = config.levelMessages?.[lvl] || LEVEL_DESC[lvl];
+  // En amarillo, si ya se mide lluvia, el aviso dice lo que pasa ahora (no "lluvia prevista")
+  const lvlMsg = lvl === 'amarilla' && weather.intensity > 0 ? `Está lloviendo${weather.upland ? ' en la parte alta de Santa Rosa' : ' en la ciudad'}. Reduzca la velocidad, evite zonas bajas y manténgase informado.`
+    : lvl === 'amarilla' && weather.uplandHeavy ? 'Lluvia fuerte en la parte alta: puede crecer el río. Evite las orillas y las zonas bajas.'
+    : config.levelMessages?.[lvl] || LEVEL_DESC[lvl];
   $('#band-msg').innerHTML = `${weather.simulated ? '<span class="sim-tag">Simulación de prueba</span>' : ''}${esc(lvlMsg)}${alert.message ? `<span class="lvl-extra">${esc(alert.message)}</span>` : ''}${stepTxt(alert)}${alert.draining ? `<span class="lvl-extra">Ya no llueve, pero el agua aún no baja: los puntos críticos siguen activos hasta las ${new Date(alert.drainUntil).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }).replace(/\.$/, '')}.</span>` : ''}`;
 
   // Clima
