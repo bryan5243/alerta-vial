@@ -13,10 +13,10 @@ const NOWCAST = ['h1Clear' => 35, 'h1Far' => 50, 'h2Clear' => 60, 'near1' => 25,
 const AV_UA = 'AlertaVial/1.0 (alertas de inundacion)', METNO_UA = 'AlertaVial/1.0 github.com/bryan5243/alerta-vial';
 const MODELS = ['best_match' => 'Mejor modelo', 'ecmwf_ifs025' => 'ECMWF (Europa)', 'gfs_seamless' => 'GFS (EE. UU.)', 'icon_seamless' => 'ICON (Alemania)',
   'jma_seamless' => 'JMA (Japón)', 'meteofrance_seamless' => 'Météo-France', 'ukmo_seamless' => 'UK Met Office', 'gem_seamless' => 'GEM (Canadá)'];
-const INT_MM = [0, 1, 4, 10, 20], INT_CODE = [0, 61, 63, 65, 95], INT_TXT = ['Sin lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte', 'Tormenta eléctrica'];
+const INT_MM = [0, 1, 4, 10, 20], INT_CODE = [0, 61, 63, 65, 95], INT_TXT = ['Sin lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte', 'Tormenta eléctrica'];
 const P_MM = [[5, 90], [2.5, 80], [1, 70], [0.5, 55], [0.2, 40], [0.1, 25]];
 const WMO_TXT = [0 => 'Despejado', 1 => 'Mayormente despejado', 2 => 'Parcialmente nublado', 3 => 'Nublado', 45 => 'Neblina', 48 => 'Neblina', 51 => 'Llovizna', 53 => 'Llovizna', 55 => 'Llovizna intensa',
-  56 => 'Llovizna', 57 => 'Llovizna', 61 => 'Lluvia leve', 63 => 'Lluvia moderada', 65 => 'Lluvia fuerte', 66 => 'Lluvia leve', 67 => 'Lluvia fuerte', 80 => 'Chubascos leves', 81 => 'Chubascos', 82 => 'Chubascos fuertes',
+  56 => 'Llovizna', 57 => 'Llovizna', 61 => 'Lluvia leve', 63 => 'Lluvia intensa', 65 => 'Lluvia muy fuerte', 66 => 'Lluvia leve', 67 => 'Lluvia muy fuerte', 80 => 'Chubascos leves', 81 => 'Chubascos', 82 => 'Chubascos muy fuertes',
   95 => 'Tormenta', 96 => 'Tormenta con granizo', 99 => 'Tormenta con granizo'];
 
 function r1($x): float { return round((float)($x ?: 0), 1); }
@@ -155,7 +155,7 @@ function parse_metar($raw): array {
     $i = preg_match('/RA|GR|GS|UP/', $m3) ? 2 : (preg_match('/DZ/', $m3) ? 1 : 0);
     if ($i && $m1 === '-') $i = max(1, $i - 1);
     if ($i && $m1 === '+') $i = 3;
-    if ($i > $intensity || ($ts && strpos($txt, 'Tormenta') !== 0)) { $intensity = max($intensity, $i); $txt = $ts ? ($rain ? 'Tormenta con ' . mb_strtolower(INT_TXT[$i]) : 'Tormenta eléctrica sin lluvia') : (($m1 === '+' ? 'Lluvia fuerte' : ($m1 === '-' ? 'Lluvia leve' : (preg_match('/DZ/', $m3) && !preg_match('/RA/', $m3) ? 'Llovizna' : 'Lluvia'))) . ($m2 === 'SH' ? ' (chubasco)' : '')); }
+    if ($i > $intensity || ($ts && strpos($txt, 'Tormenta') !== 0)) { $intensity = max($intensity, $i); $txt = $ts ? ($rain ? 'Tormenta con ' . mb_strtolower(INT_TXT[$i]) : 'Tormenta eléctrica sin lluvia') : (($m1 === '+' ? 'Lluvia muy fuerte' : ($m1 === '-' ? 'Lluvia leve' : (preg_match('/DZ/', $m3) && !preg_match('/RA/', $m3) ? 'Llovizna' : 'Lluvia'))) . ($m2 === 'SH' ? ' (chubasco)' : '')); }
   }
   $air = metar_air($body);
   if (!$intensity && $near) return ['intensity' => 0, 'near' => $near, 'text' => 'Lluvia en los alrededores (no sobre el aeropuerto)'] + $air;
@@ -756,7 +756,7 @@ function thunder_of(array $w, array $okM, $metar, $radar, $wttr, $lightning, arr
     foreach ($extra as $x) if (!empty($x['ok']) && !empty($x['storm'])) $vals[] = $x['rainNow'] ?? 0;
     $rm = max($vals); $dbz = $rOk ? ($radar['dbz'] ?? -1) : -1; $rate = $lg['strikes10'] ?? 0;
     $lv = $dbz >= 50 || $rm >= 8 || $rate >= 20 ? 3 : ($dbz >= 45 || $rm >= 2.5 || $rate >= 6 ? 2 : 1);
-    $activity = ['level' => $lv, 'label' => ['', 'Tormenta leve', 'Tormenta moderada', 'Tormenta intensa'][$lv], 'mm' => r1($rm)];
+    $activity = ['level' => $lv, 'label' => ['', 'Tormenta leve', 'Tormenta intensa', 'Tormenta muy fuerte'][$lv], 'mm' => r1($rm)];
   }
   // Sin nada que se vea ahora (rayos, satélite, aeropuerto, radar o el equipo) es solo pronóstico: como mucho "moderada",
   // y si el satélite ve la ciudad sin nubes de tormenta, como mucho "baja". Los modelos exageraban las tormentas de noche.
@@ -854,12 +854,12 @@ function local_sources(?array $observed): array {
 }
 
 function describe(array $w): array {
-  static $CODE = [51 => [1, 'Llovizna'], 53 => [1, 'Llovizna'], 55 => [2, 'Llovizna intensa'], 56 => [1, 'Llovizna'], 57 => [2, 'Llovizna intensa'], 61 => [1, 'Lluvia leve'], 63 => [2, 'Lluvia moderada'], 65 => [3, 'Lluvia fuerte'],
-    66 => [1, 'Lluvia leve'], 67 => [3, 'Lluvia fuerte'], 80 => [1, 'Chubascos leves'], 81 => [2, 'Chubascos moderados'], 82 => [3, 'Chubascos fuertes'], 95 => [0, 'Tormenta eléctrica'], 96 => [0, 'Tormenta con granizo'], 99 => [0, 'Tormenta con granizo']];
+  static $CODE = [51 => [1, 'Llovizna'], 53 => [1, 'Llovizna'], 55 => [2, 'Llovizna intensa'], 56 => [1, 'Llovizna'], 57 => [2, 'Llovizna intensa'], 61 => [1, 'Lluvia leve'], 63 => [2, 'Lluvia intensa'], 65 => [3, 'Lluvia muy fuerte'],
+    66 => [1, 'Lluvia leve'], 67 => [3, 'Lluvia muy fuerte'], 80 => [1, 'Chubascos leves'], 81 => [2, 'Chubascos intensos'], 82 => [3, 'Chubascos muy fuertes'], 95 => [0, 'Tormenta eléctrica'], 96 => [0, 'Tormenta con granizo'], 99 => [0, 'Tormenta con granizo']];
   [$codeInt, $codeTxt] = $CODE[$w['weatherCode'] ?? -1] ?? [0, ''];
   $m = mm_int($w['rainNow'] ?? 0); $intensity = max($codeInt, $m);
   $cc = $w['cloudCover'] ?? 0;
-  $condition = $codeTxt ?: ($m === 3 ? 'Lluvia fuerte' : ($m === 2 ? 'Lluvia moderada' : ($m === 1 ? 'Lluvia leve' : ($cc >= 70 ? 'Nublado' : ($cc >= 30 ? 'Parcialmente nublado' : 'Despejado')))));
+  $condition = $codeTxt ?: ($m === 3 ? 'Lluvia muy fuerte' : ($m === 2 ? 'Lluvia intensa' : ($m === 1 ? 'Lluvia leve' : ($cc >= 70 ? 'Nublado' : ($cc >= 30 ? 'Parcialmente nublado' : 'Despejado')))));
   return ['raining' => $intensity > 0, 'intensity' => $intensity, 'condition' => $condition, 'storm' => ($w['weatherCode'] ?? 0) >= 95];
 }
 
@@ -921,7 +921,7 @@ function level_why_city(array $w, array $cfg): array {
   if (empty($w['ok'])) return ['level' => 'normal', 'why' => ''];
   $t = (float)($cfg['rainThresholdMm'] ?? 2.4) ?: 2.4; $t3 = (float)($cfg['rainThresholdMm3h'] ?? 7) ?: 7; $i = min(3, (int)($w['intensity'] ?? 0));
   $p3 = $w['rainPast3h'] ?? 0; $p6 = $w['rainPast6h'] ?? 0; $p12 = $w['rainPast12h'] ?? 0; $wet = $w['wetHours'] ?? 0; $now = $w['rainNow'] ?? 0;
-  $it = ['', 'lluvia leve', 'lluvia moderada', 'lluvia fuerte'][$i];
+  $it = ['', 'lluvia leve', 'lluvia intensa', 'lluvia muy fuerte'][$i];
   // Sin lluvia medida no hay color: el pronóstico ya no sube el semáforo (solo valores reales, 27-nov-2026); queda como aviso
   if (!$i) return ['level' => 'normal', 'why' => ''];
   if ($now >= $t * 3) return ['level' => 'roja', 'why' => "$it de " . mm_txt($now) . '/h'];

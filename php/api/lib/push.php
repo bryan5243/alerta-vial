@@ -142,9 +142,9 @@ function push_check_and_notify(array $st, ?string $levelMessage, bool $simulated
     $L['askAt'] = $now;
   }
   $L['ask'] = $ask;
-  if (!$first && $rainy && empty($L['rain']) && $can('rain')) $msgs['rain'] = ['title' => $pre . (min(3, (int)($w['intensity'] ?? 0)) ? ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte'][min(3, (int)$w['intensity'])] : 'Está lloviendo') . (!empty($w['upland']) ? ' en la parte alta de Santa Rosa' : ' en Santa Rosa'), 'body' => 'Revisa las calles inundadas y las vías alternas antes de salir.', 'tag' => 'lluvia', 'level' => 'amarilla'];
+  if (!$first && $rainy && empty($L['rain']) && $can('rain')) $msgs['rain'] = ['title' => $pre . (min(3, (int)($w['intensity'] ?? 0)) ? ['Lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte'][min(3, (int)$w['intensity'])] : 'Está lloviendo') . (!empty($w['upland']) ? ' en la parte alta de Santa Rosa' : ' en Santa Rosa'), 'body' => 'Revisa las calles inundadas y las vías alternas antes de salir.', 'tag' => 'lluvia', 'level' => 'amarilla'];
   // Empezó a llover (ya en el bloque de arriba), la lluvia aumentó (moderada o fuerte) o paró
-  $INT = ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte']; $it = min(3, (int)($w['intensity'] ?? 0)); $prevInt = $L['int'] ?? 0;
+  $INT = ['Lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte']; $it = min(3, (int)($w['intensity'] ?? 0)); $prevInt = $L['int'] ?? 0;
   if (!$first && $rainy && !empty($L['rain']) && !$storm && $it >= 2 && $it > $prevInt && $can('heavier'))
     $msgs['heavier'] = ['title' => $pre . 'La lluvia aumentó: ' . mb_strtolower($INT[$it]), 'body' => $it >= 3 ? 'Las calles bajas se inundan rápido. Evítalas y usa las vías alternas.' : 'Pueden empezar a inundarse las calles bajas. Revisa el mapa antes de salir.', 'tag' => 'lluvia', 'level' => $it >= 3 ? 'roja' : 'naranja'];
   if (!$first && !$rainy && !empty($L['rain']) && $can('stop'))
