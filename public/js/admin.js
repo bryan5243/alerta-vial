@@ -163,11 +163,11 @@ function secNavSim() {
 /* ---------- Simulador de lluvia (pruebas) ---------- */
 const SIM = {
   seco: ['Sin lluvia', 0, 0, 0, 10, 0], llovizna: ['Llovizna', 0.2, 0.5, 0.5, 60, 51], leve: ['Lluvia leve', 1, 2, 2, 70, 61],
-  moderada: ['Lluvia moderada', 4, 9, 6, 85, 63], fuerte: ['Lluvia fuerte', 12, 30, 20, 95, 65], tormenta: ['Tormenta', 35, 80, 40, 100, 95],
+  moderada: ['Lluvia intensa', 4, 9, 6, 85, 63], fuerte: ['Lluvia muy fuerte', 12, 30, 20, 95, 65], tormenta: ['Tormenta', 35, 80, 40, 100, 95],
 };
-const WCODES = { 0: 'Sin lluvia (despejado)', 51: 'Llovizna', 61: 'Lluvia leve', 63: 'Lluvia moderada', 65: 'Lluvia fuerte', 80: 'Chubascos leves', 82: 'Chubascos fuertes', 95: 'Tormenta eléctrica' };
+const WCODES = { 0: 'Sin lluvia (despejado)', 51: 'Llovizna', 61: 'Lluvia leve', 63: 'Lluvia intensa', 65: 'Lluvia muy fuerte', 80: 'Chubascos leves', 82: 'Chubascos muy fuertes', 95: 'Tormenta eléctrica' };
 // "Está lloviendo ahora": el equipo confirma la lluvia que ve en la calle
-const OBS = [[0, 'No llueve', 'Seco en el centro: los pronósticos no cuentan'], [1, 'Leve', 'Llovizna o lluvia suave'], [2, 'Moderada', 'Lluvia constante'], [3, 'Fuerte', 'Aguacero, calles con agua'], [4, 'Tormenta', 'Truenos y rayos con lluvia (el semáforo la cuenta como moderada)']];
+const OBS = [[0, 'No llueve', 'Seco en el centro: los pronósticos no cuentan'], [1, 'Leve', 'Llovizna o lluvia suave'], [2, 'Intensa', 'Lluvia constante, empiezan los charcos'], [3, 'Muy fuerte', 'Aguacero, calles con agua'], [4, 'Tormenta', 'Truenos y rayos con lluvia (el semáforo la cuenta como intensa)']];
 function obsCard(a) {
   const o = a.observed && new Date(a.observed.until) > Date.now() ? a.observed : null;
   const until = o ? wxTime(o.until) : '';
@@ -275,7 +275,7 @@ function sourcesCard(w, cronAt, cronKey) {
   const src = w.sources || [];
   const row = s => {
     const st = s.disabled ? 'off' : !s.ok ? 'err' : s.intensity >= 3 ? 'hi' : s.intensity > 0 || s.wet ? 'mid' : 'ok';
-    const val = s.disabled ? esc(s.error && s.error !== 'sin API key' ? s.error : 'No configurada') : !s.ok ? `Sin dato: ${esc(s.error || 'no disponible')}` : s.status ? esc(s.status) : `${['Sin lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte', 'Tormenta'][s.intensity || 0]}${s.rainNow ? ` · ${s.rainNow} mm/h` : ''}`;
+    const val = s.disabled ? esc(s.error && s.error !== 'sin API key' ? s.error : 'No configurada') : !s.ok ? `Sin dato: ${esc(s.error || 'no disponible')}` : s.status ? esc(s.status) : `${['Sin lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte', 'Tormenta'][s.intensity || 0]}${s.rainNow ? ` · ${s.rainNow} mm/h` : ''}`;
     return `<div class="src-row ${st}${w.decidedBy && w.decidedBy === s.name ? ' top' : ''}"><i></i><div><b>${esc(s.name)}</b> <small>${esc(s.kind || '')}${s.at && s.ok ? ` · dato de las ${wxTime(s.at)}` : ''}</small><div class="small">${val}</div>${s.detail && s.ok ? `<div class="small muted">${esc(s.detail)}</div>` : ''}${s.raw ? `<code>${esc(s.raw)}</code>` : ''}
       ${s.models ? `<details><summary class="small">Ver cada modelo</summary><div class="kv" style="margin-top:6px">${s.models.map(m => `<b>${esc(m.name)}</b><span>${m.ok ? `${m.rainNow} mm/h` : `sin dato (${esc(m.error || '')})`}</span>`).join('')}</div></details>` : ''}</div>
       ${w.decidedBy && w.decidedBy === s.name ? '<span class="chip accent">decide el nivel</span>' : s.forecastOnly ? '<span class="chip neutral">solo próximas horas</span>' : ''}</div>`;

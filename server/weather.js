@@ -18,7 +18,7 @@ const r1 = x => +(+x || 0).toFixed(1);
 const MIN_MM = 0.5;
 const mmInt = mm => (mm >= 8 ? 3 : mm >= 2.5 ? 2 : mm >= MIN_MM ? 1 : 0);
 const INT_MM = [0, 1, 4, 10, 20]; // lluvia típica (mm/h) para una intensidad observada sin medición
-const INT_TXT = ['Sin lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte', 'Tormenta eléctrica'];
+const INT_TXT = ['Sin lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte', 'Tormenta eléctrica'];
 // Intensidad de lluvia: 0 nada, 1 leve, 2 moderada, 3 fuerte. La tormenta eléctrica va aparte (w.storm / w.thunder.now):
 // puede haber rayos sin lluvia fuerte, y lo que inunda las calles es el agua, no los rayos.
 const INT_CODE = [0, 61, 63, 65, 95];
@@ -178,7 +178,7 @@ export function parseMetar(raw) {
     let i = /RA|GR|GS|UP/.test(m[3]) ? 2 : /DZ/.test(m[3]) ? 1 : 0;
     if (i && m[1] === '-') i = Math.max(1, i - 1);
     if (i && m[1] === '+') i = 3;
-    if (i > intensity || (ts && !txt.startsWith('Tormenta'))) { intensity = Math.max(intensity, i); txt = ts ? (rain ? `Tormenta con ${INT_TXT[i].toLowerCase()}` : 'Tormenta eléctrica sin lluvia') : `${m[1] === '+' ? 'Lluvia fuerte' : m[1] === '-' ? 'Lluvia leve' : /DZ/.test(m[3]) && !/RA/.test(m[3]) ? 'Llovizna' : 'Lluvia'}${m[2] === 'SH' ? ' (chubasco)' : ''}`; }
+    if (i > intensity || (ts && !txt.startsWith('Tormenta'))) { intensity = Math.max(intensity, i); txt = ts ? (rain ? `Tormenta con ${INT_TXT[i].toLowerCase()}` : 'Tormenta eléctrica sin lluvia') : `${m[1] === '+' ? 'Lluvia muy fuerte' : m[1] === '-' ? 'Lluvia leve' : /DZ/.test(m[3]) && !/RA/.test(m[3]) ? 'Llovizna' : 'Lluvia'}${m[2] === 'SH' ? ' (chubasco)' : ''}`; }
   }
   // VC = lluvia a 8–16 km del aeropuerto, no sobre él: se informa pero no sube el semáforo.
   const air = metarAir(body);
@@ -826,7 +826,7 @@ function thunderOf(w, { okM, metar, radar, wttr, lightning, sat, extra = [] }) {
     const rm = Math.max(radar?.ok ? radar.rainNow || 0 : 0, wttr?.ok ? wttr.mm || 0 : 0, ...okM.map(m => m.rainNow || 0), ...extra.filter(x => x.ok && x.storm).map(x => x.rainNow || 0));
     const dbz = radar?.ok ? radar.dbz : -1;
     const rate = lg?.strikes10 || 0, lv = dbz >= 50 || rm >= 8 || rate >= 20 ? 3 : dbz >= 45 || rm >= 2.5 || rate >= 6 ? 2 : 1;
-    activity = { level: lv, label: ['', 'Tormenta leve', 'Tormenta moderada', 'Tormenta intensa'][lv], mm: r1(rm) };
+    activity = { level: lv, label: ['', 'Tormenta leve', 'Tormenta intensa', 'Tormenta muy fuerte'][lv], mm: r1(rm) };
   }
   // Sin nada que se vea ahora (rayos, satélite, aeropuerto, radar o el equipo) es solo pronóstico: como mucho "moderada",
   // y si el satélite ve la ciudad sin nubes de tormenta, como mucho "baja". Los modelos exageraban las tormentas de noche.
@@ -938,13 +938,13 @@ export function localSources({ observed, reports = [] }) {
 
 // Códigos WMO de Open-Meteo → intensidad de lluvia (0 nada, 1 llovizna/leve, 2 moderada, 3 fuerte, 4 tormenta)
 const CODE = { 51: [1, 'Llovizna'], 53: [1, 'Llovizna'], 55: [2, 'Llovizna intensa'], 56: [1, 'Llovizna'], 57: [2, 'Llovizna intensa'],
-  61: [1, 'Lluvia leve'], 63: [2, 'Lluvia moderada'], 65: [3, 'Lluvia fuerte'], 66: [1, 'Lluvia leve'], 67: [3, 'Lluvia fuerte'],
-  80: [1, 'Chubascos leves'], 81: [2, 'Chubascos moderados'], 82: [3, 'Chubascos fuertes'], 95: [0, 'Tormenta eléctrica'], 96: [0, 'Tormenta con granizo'], 99: [0, 'Tormenta con granizo'] };
+  61: [1, 'Lluvia leve'], 63: [2, 'Lluvia intensa'], 65: [3, 'Lluvia muy fuerte'], 66: [1, 'Lluvia leve'], 67: [3, 'Lluvia muy fuerte'],
+  80: [1, 'Chubascos leves'], 81: [2, 'Chubascos intensos'], 82: [3, 'Chubascos muy fuertes'], 95: [0, 'Tormenta eléctrica'], 96: [0, 'Tormenta con granizo'], 99: [0, 'Tormenta con granizo'] };
 export function describe(w) {
   const [codeInt, codeTxt] = CODE[w.weatherCode] || [0, ''];
   const mmInt = w.rainNow >= 8 ? 3 : w.rainNow >= 2.5 ? 2 : w.rainNow >= MIN_MM ? 1 : 0;
   const intensity = Math.max(codeInt, mmInt);
-  const condition = codeTxt || (mmInt === 3 ? 'Lluvia fuerte' : mmInt === 2 ? 'Lluvia moderada' : mmInt === 1 ? 'Lluvia leve'
+  const condition = codeTxt || (mmInt === 3 ? 'Lluvia muy fuerte' : mmInt === 2 ? 'Lluvia intensa' : mmInt === 1 ? 'Lluvia leve'
     : (w.cloudCover ?? 0) >= 70 ? 'Nublado' : (w.cloudCover ?? 0) >= 30 ? 'Parcialmente nublado' : 'Despejado');
   // Tormenta (95–99): la intensidad de lluvia sale de los milímetros; la tormenta se marca aparte
   return { raining: intensity > 0, intensity, condition, storm: w.weatherCode >= 95 };
@@ -1019,7 +1019,7 @@ function levelWhyCity(w, cfg) {
   // Lo que inunda las calles no es solo la intensidad de ahora, sino cuánta agua cayó y por cuánto tiempo:
   // 6 h y 12 h de lluvia acumulada y horas seguidas lloviendo.
   const p3 = w.rainPast3h || 0, p6 = w.rainPast6h || 0, p12 = w.rainPast12h || 0, wet = w.wetHours || 0, now = w.rainNow || 0;
-  const it = ['', 'lluvia leve', 'lluvia moderada', 'lluvia fuerte'][i];
+  const it = ['', 'lluvia leve', 'lluvia intensa', 'lluvia muy fuerte'][i];
   // Los acumulados solo cuentan mientras sigue lloviendo: cuando para, el semáforo baja de a un color (stepDown en index.js).
   // Sin lluvia medida no hay color: el pronóstico ya no sube el semáforo (solo valores reales, 27-nov-2026); queda como aviso
   if (!i) return { level: 'normal', why: '' };
@@ -1040,7 +1040,7 @@ function levelWhyCity(w, cfg) {
 // guardada 30 min; si falla se sigue mostrando el último dato bueno.
 let daysCache = { at: 0, key: '', data: null };
 const WMO_TXT = { 0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Neblina', 48: 'Neblina', 51: 'Llovizna', 53: 'Llovizna', 55: 'Llovizna intensa',
-  56: 'Llovizna', 57: 'Llovizna', 61: 'Lluvia leve', 63: 'Lluvia moderada', 65: 'Lluvia fuerte', 66: 'Lluvia leve', 67: 'Lluvia fuerte', 80: 'Chubascos leves', 81: 'Chubascos', 82: 'Chubascos fuertes',
+  56: 'Llovizna', 57: 'Llovizna', 61: 'Lluvia leve', 63: 'Lluvia intensa', 65: 'Lluvia muy fuerte', 66: 'Lluvia leve', 67: 'Lluvia muy fuerte', 80: 'Chubascos leves', 81: 'Chubascos', 82: 'Chubascos muy fuertes',
   95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' };
 // Respaldo: MET Norway (yr.no) agrupado por día local (Ecuador, UTC-5). No trae ayer.
 async function daysFromMetno({ lat, lng }) {
