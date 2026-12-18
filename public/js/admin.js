@@ -181,12 +181,12 @@ function obsCard(a) {
   </div>`;
 }
 // Qué estación decide la lluvia de la ciudad: el administrador puede elegir El Guayabo, Ducupalta o las dos
-const CITY_ST = [['auto', 'Automático', 'De día el aeropuerto; de noche El Guayabo y Ducupalta (parte alta)'], ['estacion', 'El Guayabo', 'Su pluviómetro cuenta como lluvia de la ciudad'], ['estacion2', 'Ducupalta', 'Su pluviómetro cuenta como lluvia de la ciudad'], ['ambas', 'Las dos', 'Basta que llueva en una para marcar lluvia']];
+const CITY_ST = [['auto', 'Automático', 'De día el aeropuerto; de noche Ducupalta (la más cercana)'], ['estacion', 'El Guayabo', 'Su pluviómetro cuenta como lluvia de la ciudad'], ['estacion2', 'Ducupalta', 'Su pluviómetro cuenta como lluvia de la ciudad'], ['ambas', 'Las dos', 'Basta que llueva en una para marcar lluvia']];
 function cityStationCard() {
   const cur = db.config.weather?.cityStation || 'auto';
   return `<div class="card">
     <div class="section-head"><h3>${ICON.cloud} ¿Qué estación decide la lluvia de la ciudad?</h3>${cur !== 'auto' ? `<span class="chip naranja">${esc(CITY_ST.find(x => x[0] === cur)?.[1] || '')}</span>` : ''}</div>
-    <p class="small muted" style="margin:6px 0 12px">En <b>Automático</b> decide el aeropuerto mientras envía reportes (de día); cuando se apaga (de noche) deciden El Guayabo y Ducupalta y el mapa dice "lluvia en la parte alta" (como mucho alerta naranja). Si eliges una estación, la lluvia que mida pone el semáforo a cualquier hora, además del aeropuerto. Úsalo cuando sepas que esa estación va igual que el centro; vuelve a Automático cuando no. Para poner el clima a mano, usa la tarjeta de arriba.</p>
+    <p class="small muted" style="margin:6px 0 12px">En <b>Automático</b> decide el aeropuerto mientras envía reportes (de día); cuando se apaga (de noche) decide Ducupalta, la estación más cercana, y el mapa dice "lluvia en la parte alta" (como mucho alerta naranja). Si eliges una estación, la lluvia que mida pone el semáforo a cualquier hora, además del aeropuerto. Úsalo cuando sepas que esa estación va igual que el centro; vuelve a Automático cuando no. Para poner el clima a mano, usa la tarjeta de arriba.</p>
     <div class="obs-opts">${CITY_ST.map(([k, l, d]) => `<button type="button" class="obs-opt${cur === k ? ' on' : ''}" data-cityst="${k}"><b>${l}</b><small>${d}</small></button>`).join('')}</div>
   </div>`;
 }
