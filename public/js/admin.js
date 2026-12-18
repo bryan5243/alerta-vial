@@ -198,6 +198,13 @@ function testsCard(a, w) {
   if (a.mode === 'manual') on.push(`modo manual (${LEVELS[a.level]})`);
   if (!on.length && a.effective !== a.suggested) on.push(`nivel ${LEVELS[a.effective]} que baja de a poco (el clima ahora sugiere ${LEVELS[a.suggested]})`);
   if (!on.length) return '';
+  // La lluvia marcada por el equipo es real (no es una prueba): se publica tal cual hasta que venza
+  const markOnly = on.length === 1 && a.observed && new Date(a.observed.until) > Date.now();
+  if (markOnly) return `<div class="card tests-card" style="border-color:var(--azul,#1B2B8B)">
+    <div class="section-head"><h3>${ICON.cloud} ${a.observed.dry ? 'Marcado "no llueve" por el equipo' : 'Lluvia marcada por el equipo'}</h3><span class="chip">hasta ${wxTime(a.observed.until)}</span></div>
+    <p class="small muted" style="margin:6px 0 12px">Es real, no es una prueba: la ciudadanía ve lo que marcó el equipo y el semáforo lo sigue. Se apaga solo a esa hora; si cambia antes, márcalo de nuevo o quítalo.</p>
+    <div class="sim-foot"><button type="button" class="btn ghost" id="reset-real">Quitar la marca</button></div>
+  </div>`;
   return `<div class="card tests-card" style="border-color:var(--naranja,#E36A17)">
     <div class="section-head"><h3>${ICON.warn} El mapa no muestra solo el clima real</h3></div>
     <p class="small muted" style="margin:6px 0 12px">Activo ahora: <b>${on.map(esc).join(', ')}</b>. Pulsa el botón para apagar todas las pruebas y publicar lo que dicen las fuentes del clima en este momento.</p>
@@ -216,7 +223,8 @@ function drainCard(a) {
 }
 function bindObs() {
   const rr = id('reset-real'); if (rr) rr.onclick = async () => {
-    if (!await confirmBox({ title: 'Volver al clima real', text: 'Se apagan la simulación de lluvia, la lluvia marcada por el equipo y el modo manual. El semáforo pasa a lo que dicen las fuentes del clima ahora.', ok: 'Apagar pruebas', tone: 'warn', icon: ICON.check })) return;
+    const mark = rr.textContent.includes('marca');
+    if (!await confirmBox(mark ? { title: 'Quitar la marca del equipo', text: 'El semáforo vuelve a seguir lo que dicen las fuentes del clima ahora.', ok: 'Quitar la marca', tone: 'warn', icon: ICON.check } : { title: 'Volver al clima real', text: 'Se apagan la simulación de lluvia, la lluvia marcada por el equipo y el modo manual. El semáforo pasa a lo que dicen las fuentes del clima ahora.', ok: 'Apagar pruebas', tone: 'warn', icon: ICON.check })) return;
     try { const r = await api('/api/admin/reset-real', { method: 'POST' }); toast(`Clima real: ${LEVELS[r.effective]}${r.done.length ? ' · apagado: ' + r.done.join(', ') : ''}`, 'ok'); } catch {}
     refresh();
   };
