@@ -519,7 +519,7 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   if (picked.length) stations = stations.map(x => x?.ok && picked.includes(x.id) ? { ...x, zone: 'baja', picked: true, detail: `${x.detail} · elegida por el administrador: decide la lluvia de la ciudad` } : x);
   // Automático (pedido del 4-dic-2026): de día decide el aeropuerto; de noche, con el aeropuerto apagado, deciden El Guayabo y
   // Ducupalta, como "lluvia en la parte alta" (como mucho moderada: alerta naranja). Si el satélite ve la ciudad despejada, no cuenta.
-  else if (cityStation === 'auto' && !airportOn) stations = stations.map(x => x?.ok && ['estacion', 'estacion2'].includes(x.id) ? { ...x, zone: 'baja', viaSat: true, upland: true, detail: `${x.detail} · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)` } : x);
+  else if (cityStation === 'auto' && !airportOn) stations = stations.map(x => x?.ok && x.id === 'estacion2' ? { ...x, zone: 'baja', viaSat: true, upland: true, detail: `${x.detail} · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)` } : x);
   const sts = stations.filter(x => x?.ok), lowWet = sts.some(x => x.zone === 'baja' && x.wet), lowDry = !lowWet && sts.some(x => x.zone === 'baja' && x.dry);
   const metarDry = metar?.ok && !metar.intensity && !metar.near, highWet = sts.some(x => x.zone !== 'baja' && x.wet);
   const highBlocked = highWet && !lowWet && (lowDry || metarDry);
