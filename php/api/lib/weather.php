@@ -472,7 +472,7 @@ function combine(array $remote, array $extra = []): array {
   if ($picked) $stations = array_map(fn($x) => !empty($x['ok']) && in_array($x['id'] ?? '', $picked, true) ? array_merge($x, ['zone' => 'baja', 'picked' => true, 'detail' => ($x['detail'] ?? '') . ' · elegida por el administrador: decide la lluvia de la ciudad']) : $x, $stations);
   // Automático (pedido del 4-dic-2026): de día decide el aeropuerto; de noche, con el aeropuerto apagado, deciden El Guayabo y
   // Ducupalta, como "lluvia en la parte alta" (como mucho moderada: alerta naranja). Si el satélite ve la ciudad despejada, no cuenta.
-  elseif ($cs === 'auto' && !$airportOn) $stations = array_map(fn($x) => !empty($x['ok']) && in_array($x['id'] ?? '', ['estacion', 'estacion2'], true) ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'upland' => true, 'detail' => ($x['detail'] ?? '') . ' · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)']) : $x, $stations);
+  elseif ($cs === 'auto' && !$airportOn) $stations = array_map(fn($x) => !empty($x['ok']) && ($x['id'] ?? '') === 'estacion2' ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'upland' => true, 'detail' => ($x['detail'] ?? '') . ' · aeropuerto apagado: de noche esta estación decide la lluvia (parte alta)']) : $x, $stations);
   $isLow = fn($x) => !empty($x['ok']) && ($x['zone'] ?? 'alta') === 'baja';
   $lowWet = (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['wet'])); $lowDry = !$lowWet && (bool)first_of($stations, fn($x) => $isLow($x) && !empty($x['dry']));
   $metarDry = $mOk && empty($metar['intensity']) && empty($metar['near']);
