@@ -462,8 +462,8 @@ function combine(array $remote, array $extra = []): array {
   // esa lluvia también está cayendo en la ciudad y cuenta como pluviómetro de la ciudad. Con la ciudad despejada, solo aviso. Como mucho "moderada".
   // Turnos (pedido del 30-nov-2026): mientras el aeropuerto tenga un reporte de la última hora decide el aeropuerto; si no,
   // cuando se apaga (de noche), pasa a decidir El Guayabo con el satélite.
-  $satCloudy = !empty($sat['ok']) && empty($sat['clear']) && ($sat['cloudShare'] ?? 0) >= 50; $airportOn = !empty($metar['ok']) && $metarAge <= 60;
-  if (!$airportOn && !empty($metar['ok'])) $metar = array_merge($metar, ['detail' => ($metar['detail'] ?? '') . ' · sin reporte nuevo hace más de 1 h (aeropuerto cerrado o sin enviar)']);
+  $satCloudy = !empty($sat['ok']) && empty($sat['clear']) && ($sat['cloudShare'] ?? 0) >= 50; $airportOn = !empty($metar['ok']) && $metarAge <= 90;
+  if (!$airportOn && !empty($metar['ok'])) $metar = array_merge($metar, ['detail' => ($metar['detail'] ?? '') . ' · sin reporte nuevo hace más de 1 h 30 min (aeropuerto cerrado o sin enviar)']);
   $stations = array_map(fn($x) => !empty($x['ok']) && !empty($x['cityIfCloudy']) && !empty($x['wet']) && $satCloudy && !$airportOn
     ? array_merge($x, ['zone' => 'baja', 'viaSat' => true, 'detail' => $x['detail'] . " · el satélite ve nubes sobre la ciudad ({$sat['cloudShare']} %): cuenta como lluvia en la ciudad"]) : $x, $stations);
   // Estación elegida por el administrador (Alerta → "¿Qué estación decide la lluvia de la ciudad?"): su pluviómetro cuenta
