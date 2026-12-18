@@ -49,7 +49,7 @@ export function askTokenOk(t) {
 }
 
 const LV = { normal: 0, amarilla: 1, naranja: 2, roja: 3 };
-const INT_TXT = ['Lluvia', 'Lluvia leve', 'Lluvia moderada', 'Lluvia fuerte'];
+const INT_TXT = ['Lluvia', 'Lluvia leve', 'Lluvia intensa', 'Lluvia muy fuerte'];
 const NAME = { amarilla: 'Alerta amarilla', naranja: 'Alerta naranja', roja: 'Alerta roja' };
 const COOLDOWN = 2 * 3600 * 1000;
 // Decide qué avisar según el estado actual. Solo avisa cuando algo EMPIEZA o EMPEORA (no repite cada 5 minutos).
