@@ -510,8 +510,8 @@ export function combine({ models, metar, owm, radar, wttr, lightning, sat, stati
   // (reporta cada hora y desde la pista). Con la ciudad despejada sigue siendo solo aviso de los alrededores. Como mucho "moderada".
   // Turnos (pedido del 30-nov-2026): mientras el aeropuerto tenga un reporte de la última hora decide el aeropuerto; si se apaga
   // (de noche) o deja de enviar reportes por más de 1 h, pasa a decidir El Guayabo con el satélite.
-  const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 60);
-  if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h (aeropuerto cerrado o sin enviar)` };
+  const satCloudy = !!(sat?.ok && !sat.clear && (sat.cloudShare ?? 0) >= 50), airportOn = !!(metar?.ok && metarAge <= 90);
+  if (!airportOn && metar?.ok) metar = { ...metar, detail: `${metar.detail} · sin reporte nuevo hace más de 1 h 30 min (aeropuerto cerrado o sin enviar)` };
   stations = stations.map(x => x?.ok && x.cityIfCloudy && x.wet && satCloudy && !airportOn ? { ...x, zone: 'baja', viaSat: true, detail: `${x.detail} · el satélite ve nubes sobre la ciudad (${sat.cloudShare} %): cuenta como lluvia en la ciudad` } : x);
   // Estación elegida por el administrador (Alerta → "¿Qué estación decide la lluvia de la ciudad?"): su pluviómetro cuenta
   // como lluvia de la ciudad, además del aeropuerto y de la marca del equipo. En "auto" solo deciden el aeropuerto y el equipo.
